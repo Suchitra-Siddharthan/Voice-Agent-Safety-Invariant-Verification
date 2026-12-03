@@ -1,0 +1,12 @@
+"""FastAPI dependencies shared by route modules."""
+
+from collections.abc import Generator
+
+from sqlalchemy.orm import Session
+
+from src.db.session import SessionLocal
+
+
+def get_db() -> Generator[Session, None, None]:
+    with SessionLocal() as session:
+        yield session

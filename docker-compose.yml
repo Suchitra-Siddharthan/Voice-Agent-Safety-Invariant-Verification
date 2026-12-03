@@ -1,0 +1,106 @@
+services:
+  mysql:
+    image: mysql:8.0.40
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: yubi_safety
+      MYSQL_USER: yubi
+      MYSQL_PASSWORD: yubi
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uyubi", "-pyubi"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4.1-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    restart: unless-stopped
+    command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: mysql+pymysql://yubi:yubi@mysql:3306/yubi_safety
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  sample-evaluation:
+    build: .
+    restart: "no"
+    command: ["python", "-m", "src.demo"]
+    depends_on:
+      api:
+        condition: service_healthy
+      worker:
+        condition: service_started
+      outbox-dispatcher:
+        condition: service_started
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["celery", "-A", "src.worker.celery_app.celery_app", "worker", "--loglevel=INFO"]
+    environment:
+      DATABASE_URL: mysql+pymysql://yubi:yubi@mysql:3306/yubi_safety
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  outbox-dispatcher:
+    build: .
+    restart: unless-stopped
+    command: ["python", "-m", "src.worker.outbox"]
+    environment:
+      DATABASE_URL: mysql+pymysql://yubi:yubi@mysql:3306/yubi_safety
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: mysql+pymysql://yubi:yubi@mysql:3306/yubi_safety
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:

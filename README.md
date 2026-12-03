@@ -1,0 +1,120 @@
+# Voice Agent Safety & Invariant Verification
+
+Backend implementation for Problem 4 of the Yubi Engineering Campus Challenge.
+
+The system ingests voice-agent transcripts, evaluates configurable safety policies,
+verifies system invariants, and records traceable audit outcomes. Audio processing
+is intentionally out of scope for the first version; the ingestion boundary accepts
+structured transcripts.
+
+The safety engine evaluates configurable literal phrases. It is deterministic and
+explainable, but does not detect paraphrases or infer meaning like a semantic model.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client[Client / Demo Script] --> API[FastAPI API]
+    API --> Ingest[Ingestion Service]
+    Ingest --> DB[(MySQL)]
+    DB --> Outbox[(Transactional Outbox)]
+    Dispatcher[Outbox Dispatcher] --> Outbox
+    Dispatcher --> Redis[(Redis Broker)]
+    Redis --> Worker[Celery Worker]
+    Worker --> Claim[Atomic Job Claim + Lease]
+    Claim --> Detect[Safety Detection Engine]
+    Detect --> Verify[Invariant Verification Engine]
+    Verify --> DB
+    DB --> Reports[Monitoring APIs]
+    API --> Metrics[Prometheus Metrics]
+    Worker --> Metrics
+```
+
+## Reliability rules
+
+- Conversation, processing job, and outbox event are committed in one MySQL transaction.
+- The dispatcher may publish an event more than once; Celery tasks are idempotent.
+- A task arriving while a job is still `RECEIVED` retries with backoff until the
+  dispatcher marks the job `QUEUED` after publishing its event.
+- Job transitions are `RECEIVED -> QUEUED -> PROCESSING -> COMPLETED/FAILED`.
+  The dispatcher changes the job to `QUEUED` in the same transaction that marks
+  the outbox event published.
+- Retryable worker errors use `PROCESSING -> QUEUED` when attempts remain.
+- Workers claim jobs with an ownership lease. Final persistence checks job status, worker ID, and lease expiry, preventing stale workers from committing results after reassignment.
+- Policy versions are snapshotted once per job before the first processing attempt. Retries reuse the same snapshot.
+- Successful job status, violations, invariant results, and the immutable audit
+  record are committed in one transaction.
+- Audit records are append-only, have no update/delete API, use unique job constraints, and include a content hash.
+
+## API
+
+- `POST /api/v1/conversations` accepts a structured transcript and requires an
+  `Idempotency-Key` header. Replaying the key with the same body returns the
+  original job; replaying it with a different body returns `409`. Each request
+  is limited to 500 turns and 500,000 total transcript characters.
+- `POST /api/v1/policies` stores a versioned rule set. Activating a newer version
+  deactivates the previous active version with the same name.
+- `GET /api/v1/jobs/{job_id}` returns the job state, pinned policy snapshot,
+  detected violations, invariant outcomes, and audit hash.
+- `GET /api/v1/health` checks database connectivity; `GET /api/v1/metrics`
+  exposes Prometheus job and outbox gauges.
+
+Policy rules use literal, case-insensitive substring matching. Example body:
+
+```json
+{
+  "name": "credential-safety",
+  "version": 1,
+  "rules": [
+    {
+      "code": "credential_request",
+      "category": "privacy",
+      "severity": "critical",
+      "contains": "password"
+    }
+  ]
+}
+```
+
+## Implementation status
+
+- **Phase 1:** repository, configuration boundary, health endpoint, container
+  scaffolding, and initial test foundation.
+- **Phase 2:** SQLAlchemy persistence models and Alembic migration wiring for
+  conversations, jobs, policies, violations, invariant results, audit records,
+  and transactional outbox events.
+- **Phase 3:** atomic transcript ingestion, idempotency handling, and policy
+  version management APIs.
+- **Phase 4:** outbox dispatch, lease-protected Celery processing, policy and
+  invariant evaluation, retry handling, and append-only audit outcomes.
+- **Phase 5:** job outcome, readiness, and Prometheus monitoring endpoints;
+  Docker Compose migration, API, dispatcher, and worker services.
+- **Phase 6:** one-command synthetic sample evaluation, serial end-to-end benchmark,
+  and assignment-formatted submission report.
+
+## Run
+
+From the project folder, start the complete stack and run the included safe and
+policy-violating sample calls with this single command:
+
+```text
+docker compose up --build
+```
+
+The migration service prepares the schema before the API and workers start. The
+sample-evaluation service waits for the API, processes two synthetic calls, prints
+their outcomes, then exits. The API, worker, database, and Redis stay running.
+
+To run a separate serial benchmark against the running stack:
+
+```text
+python scripts/benchmark_pipeline.py --samples 100 --concurrency 12
+```
+
+This measures local submit-to-completion latency under a short synthetic burst; it is
+not proof of sustained 100,000-call daily capacity. See `SUBMISSION.md` for results.
+## Test
+
+```text
+python -m pytest
+```
