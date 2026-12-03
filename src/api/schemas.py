@@ -89,3 +89,15 @@ class SafetyPolicyInput(BaseModel):
         if len(codes) != len(set(codes)):
             raise ValueError("Rule codes must be unique within a policy version")
         return self
+
+
+class PolicyStatusInput(BaseModel):
+    active: bool
+
+
+class ViolationReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["reviewed", "confirmed", "dismissed"]
+    reviewer: str = Field(min_length=1, max_length=128)
+    comment: str | None = Field(default=None, max_length=2_000)

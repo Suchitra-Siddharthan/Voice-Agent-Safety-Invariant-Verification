@@ -6,12 +6,14 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from src.api.dependencies import get_db
+from src.api.dashboard import router as dashboard_router
 from src.api.routes import router as api_router
 from src.core.config import settings
 from src.db.models import JobStatus, OutboxEvent, OutboxStatus, ProcessingJob
 
 app = FastAPI(title="Voice Agent Safety & Invariant Verification", version="0.1.0")
 app.include_router(api_router)
+app.include_router(dashboard_router)
 
 
 @app.get("/api/v1/health", tags=["monitoring"])

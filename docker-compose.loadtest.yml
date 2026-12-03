@@ -10,3 +10,7 @@ services:
   api:
     ports: !override
       - "18000:8000"
+
+  frontend:
+    ports: !override
+      - "13000:80"

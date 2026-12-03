@@ -57,6 +57,14 @@ flowchart LR
 - `POST /api/v1/voice-calls/{provider}/transcripts` accepts final transcript events
   from voice platforms. It verifies an HMAC signature, records provider/call IDs,
   and deduplicates repeated call events.
+- `GET /api/v1/conversations` and `/conversations/{id}` provide paginated, filterable
+  conversation summaries and transcript details.
+- `GET /api/v1/violations` lists findings with evidence and review state;
+  `POST /api/v1/violations/{id}/review` appends a reviewer decision.
+- `GET /api/v1/policies` lists immutable versions; `PATCH /api/v1/policies/{id}/status`
+  activates or deactivates one version.
+- `GET /api/v1/audit-logs`, `/analytics/overview`, `/analytics/violations`,
+  `/jobs`, and `/monitoring/status` power the read-only audit, chart, and health views.
 - `GET /api/v1/jobs/{job_id}` returns the job state, pinned policy snapshot,
   detected violations, invariant outcomes, and audit hash verification status.
 - `GET /api/v1/health` checks database connectivity; `GET /api/v1/metrics`
@@ -85,6 +93,16 @@ The exact `literal` mode remains available. Example body:
 }
 ```
 
+## VoiceGuard dashboard
+
+The React/TypeScript dashboard includes overview analytics, searchable and filterable
+conversation history, transcript details, violation review, policy versions, audit
+events, and system health. The overview uses backend aggregates, and empty states are
+shown when the database has no matching records. Violation and audit tables can export
+their currently displayed rows as CSV or JSON. Reviewer actions are appended as
+separate database events; reviewer identity is self-reported because authentication
+and role-based access are not part of this demo.
+
 ## Implementation status
 
 - **Phase 1:** repository, configuration boundary, health endpoint, container
@@ -102,6 +120,9 @@ The exact `literal` mode remains available. Example body:
   isolated load-test stack, and assignment-formatted submission report.
 - **Phase 7:** signed provider-neutral final-transcript webhook, complete runtime
   dependency pins, clean MySQL startup retry, and fresh-stack load-test verification.
+- **Phase 8:** VoiceGuard React/TypeScript dashboard, conversation and violation
+  browsing, append-only review events, policy activation, audit history, analytics,
+  and live system health views.
 
 ## Run
 
@@ -114,7 +135,9 @@ docker compose up --build
 
 The migration service prepares the schema before the API and workers start. The
 sample-evaluation service waits for the API, processes two synthetic calls, prints
-their outcomes, then exits. The API, worker, database, and Redis stay running.
+their outcomes, then exits. The API, React dashboard, worker, database, and Redis
+stay running. Open the dashboard at `http://localhost:3000` and the API reference at
+`http://localhost:8000/docs`.
 Python runtime and transitive packages, including PyMySQL's MySQL authentication
 dependency, are pinned in `requirements.txt`; Docker base, MySQL, and Redis images
 are pinned by digest.
@@ -141,6 +164,8 @@ docker compose -p voice-agent-loadtest -f docker-compose.yml -f docker-compose.l
 python scripts/benchmark_pipeline.py --url http://localhost:18000 --samples 1000 --concurrency 12
 docker compose -p voice-agent-loadtest -f docker-compose.yml -f docker-compose.loadtest.yml down -v
 ```
+
+The isolated dashboard is available at `http://localhost:13000`.
 
 For a rate-controlled capacity check on the isolated stack, first do a short trial:
 

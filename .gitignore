@@ -2,9 +2,12 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+node_modules/
+.vite/
 .env
 coverage.xml
 htmlcov/
 dist/
 build/
 *.egg-info/
+*.tsbuildinfo

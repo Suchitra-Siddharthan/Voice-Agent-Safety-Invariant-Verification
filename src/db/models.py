@@ -154,6 +154,22 @@ class AuditRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ViolationReviewEvent(Base):
+    """Append-only reviewer action; original detection evidence stays unchanged."""
+
+    __tablename__ = "violation_review_events"
+    __table_args__ = (Index("ix_violation_review_events_violation_created", "violation_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    violation_id: Mapped[str] = mapped_column(
+        ForeignKey("safety_violations.id", ondelete="RESTRICT"), nullable=False
+    )
+    action: Mapped[str] = mapped_column(String(24), nullable=False)
+    reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class OutboxEvent(Base):
     """Event committed with its job and later delivered to the task broker."""
 
