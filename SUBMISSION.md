@@ -6,7 +6,7 @@ Institution & Roll Identifier: College of Engineering, Guindy, Anna University |
 
 GitHub Repository Link: https://github.com/Suchitra-Siddharthan/Voice-Agent-Safety-Invariant-Verification
 
-Target Commit Hash: 63fb37e82590a7561bc8231e84b217e9e05ecebe
+Target Commit Hash: 2c30b15a74882c7c45d915cbea09ce816d919656
 
 ## 1. Problem Definition
 
@@ -24,11 +24,11 @@ Trade-off: asynchronous processing adds queue latency, but keeps ingestion indep
 
 ## 3. User Interface Design
 
-FastAPI's OpenAPI page provides an API interface. The product-facing flow is API-first; a separate dashboard is not included.
+The VoiceGuard React dashboard provides overview charts, searchable conversations, transcript details, violation review, policy management, audit history, and system monitoring. FastAPI's OpenAPI page remains available for API exploration.
 
 ## 4. System Architecture & Technical Approach
 
-FastAPI validates requests and HMAC-signed provider events; SQLAlchemy/Alembic persist to MySQL; Redis/Celery process jobs. A transactional outbox prevents lost queue events. Rules default to assistant/agent turns, can target other speakers, and support exact or normalized literal matching (Unicode, case, and separator normalization). Detection is O(transcript characters × rules). Jobs pin policies on first claim. Reports recompute canonical JSON SHA-256 hashes and flag mismatches; hashes detect payload edits only while the stored hash remains unchanged. Docker Compose runs the stack and sample evaluator.
+React/TypeScript serves the VoiceGuard dashboard through Nginx and calls FastAPI endpoints for analytics, conversations, violations, policies, audit events, and monitoring. FastAPI validates requests and HMAC-signed provider events; SQLAlchemy/Alembic persist to MySQL; Redis/Celery process jobs. A transactional outbox prevents lost queue events. Rules default to assistant/agent turns, can target other speakers, and support exact or normalized literal matching (Unicode, case, and separator normalization). Detection scales with transcript characters multiplied by the number of rules. Jobs pin policies on first claim. Reports recompute canonical JSON SHA-256 hashes and flag mismatches; hashes detect payload edits only while the stored hash remains unchanged. Docker Compose runs the complete local stack and sample evaluator.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
@@ -38,7 +38,7 @@ FastAPI validates requests and HMAC-signed provider events; SQLAlchemy/Alembic p
 - Retries reuse the pinned policy snapshot; terminal results include invariant outcomes and an audit record.
 - Tests cover malformed input, duplicate submissions, policy versioning, migration, outbox retry, worker lease/retry behavior, user-quoted text, Unicode/formatting variations, tampered audit payloads, and the end-to-end audit path.
 
-The detector checks literal phrases, so paraphrase and semantic detection are not provided. Transcripts are processed in full; production deployment needs retention, access-control, and privacy controls appropriate to real call data.
+The detector checks literal phrases, so paraphrase and semantic detection are not provided. Transcripts are processed in full; production deployment needs retention, access-control, and privacy controls appropriate to real call data. Dashboard administration and reviewer actions are not authenticated; reviewer names are self-reported in this demo.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
@@ -52,4 +52,5 @@ Serial throughput is below the 1.16 calls/s daily average; the 1,000-call synthe
 
 ## 8. AI Assistance Audit Log
 
-OpenAI ChatGPT and Codex desktop (GPT-6 family in this session) assisted with implementation, tests, documentation, and benchmarks. A test exposed an invariant field mismatch (`name` vs. `invariant_name`), fixed in persistence mapping. Docker revealed incompatible Celery/Kombu and Redis-client versions; pinned versions fixed startup. A clean MySQL start exposed the need for PyMySQL's cryptography authentication dependency; it is now pinned and verified with a fresh migration. Adversarial tests exposed user-quoted text being reported as an agent violation; target-role filtering and normalized matching fixed this. Signed-webhook tests cover missing secrets, body tampering, and replay deduplication. The rate-controlled runner was validated at the target average for 30 seconds. The full unit suite passed all 25 tests; fresh MySQL migration and sample evaluation succeeded.
+OpenAI ChatGPT and Codex desktop (GPT-6 family in this session) assisted with implementation, tests, documentation, and benchmarks. A test exposed an invariant field mismatch (`name` vs. `invariant_name`), fixed in persistence mapping. Docker revealed incompatible Celery/Kombu and Redis-client versions; pinned versions fixed startup. A clean MySQL start exposed the need for PyMySQL's cryptography authentication dependency; it is now pinned and verified with a fresh migration. Adversarial tests exposed user-quoted text being reported as an agent violation; target-role filtering and normalized matching fixed this. Signed-webhook tests cover missing secrets, body tampering, and replay deduplication. The rate-controlled runner was validated at the target average for 30 seconds. The full backend suite passed all 26 tests, including dashboard API coverage. The frontend production build succeeded, and npm audit reported zero production dependency vulnerabilities. Fresh MySQL migration and sample evaluation succeeded.
+
