@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -24,6 +22,7 @@ from src.db.models import (
 )
 from src.safety.detector import detect_violations
 from src.safety.invariants import check_invariants
+from src.safety.audit import payload_hash
 
 
 class JobNotReady(Exception):
@@ -111,9 +110,7 @@ def process_job(session_factory: sessionmaker, job_id: str, worker_id: str | Non
         "violations": violations,
         "invariants": invariant_results,
     }
-    content_hash = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    content_hash = payload_hash(payload)
     now = datetime.now(timezone.utc)
     with session_factory() as session:
         job = session.scalar(
@@ -191,9 +188,7 @@ def _record_processing_failure(
         else:
             job.status = JobStatus.FAILED
             payload = {"job_id": job_id, "status": JobStatus.FAILED.value, "error": job.last_error}
-            digest = hashlib.sha256(
-                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-            ).hexdigest()
+            digest = payload_hash(payload)
             session.add(
                 AuditRecord(
                     job_id=job_id,

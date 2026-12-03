@@ -44,7 +44,7 @@ flowchart LR
 - Policy versions are snapshotted once per job before the first processing attempt. Retries reuse the same snapshot.
 - Successful job status, violations, invariant results, and the immutable audit
   record are committed in one transaction.
-- Audit records are append-only, have no update/delete API, use unique job constraints, and include a content hash.
+- Audit records have no update/delete API, use unique job constraints, and include a content hash. Job reports recompute and verify the hash.
 
 ## API
 
@@ -55,7 +55,7 @@ flowchart LR
 - `POST /api/v1/policies` stores a versioned rule set. Activating a newer version
   deactivates the previous active version with the same name.
 - `GET /api/v1/jobs/{job_id}` returns the job state, pinned policy snapshot,
-  detected violations, invariant outcomes, and audit hash.
+  detected violations, invariant outcomes, and audit hash verification status.
 - `GET /api/v1/health` checks database connectivity; `GET /api/v1/metrics`
   exposes Prometheus job and outbox gauges.
 

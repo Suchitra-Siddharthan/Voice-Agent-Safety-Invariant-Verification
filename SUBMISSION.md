@@ -28,7 +28,7 @@ FastAPI's OpenAPI page provides an API interface. The product-facing flow is API
 
 ## 4. System Architecture & Technical Approach
 
-FastAPI validates requests; SQLAlchemy and Alembic manage MySQL persistence; Redis transports Celery tasks; a transactional outbox closes the database-to-queue dual-write gap. Rules target assistant/agent turns by default and can explicitly select other roles. A normalized literal rule applies Unicode compatibility normalization, case folding, and separator normalization before substring matching; exact literal mode is also available. Runtime grows with transcript characters multiplied by rule count. Jobs pin policy snapshots on first claim. Audit hashes use canonical JSON and SHA-256. Docker Compose starts MySQL, Redis, migrations, API, worker, dispatcher, and a sample evaluator.
+FastAPI validates requests; SQLAlchemy/Alembic persist to MySQL; Redis/Celery process jobs. A transactional outbox prevents lost queue events. Rules default to assistant/agent turns, can target other speakers, and support exact or normalized literal matching (Unicode, case, and separator normalization). Detection is O(transcript characters × rules). Jobs pin policies on first claim. Reports recompute canonical JSON SHA-256 hashes and flag mismatches; hashes detect payload edits only while the stored hash remains unchanged. Docker Compose runs the stack and sample evaluator.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
@@ -36,7 +36,7 @@ FastAPI validates requests; SQLAlchemy and Alembic manage MySQL persistence; Red
 - Conversation, job, and outbox event are committed atomically.
 - Duplicate task delivery cannot create a second terminal result; a worker must own an unexpired lease to commit.
 - Retries reuse the pinned policy snapshot; terminal results include invariant outcomes and an audit record.
-- Tests cover malformed input, duplicate submissions, policy versioning, migration, outbox retry, worker lease/retry behavior, user-quoted text, Unicode/formatting variations, and the end-to-end audit path.
+- Tests cover malformed input, duplicate submissions, policy versioning, migration, outbox retry, worker lease/retry behavior, user-quoted text, Unicode/formatting variations, tampered audit payloads, and the end-to-end audit path.
 
 The detector checks literal phrases, so paraphrase and semantic detection are not provided. Transcripts are processed in full; production deployment needs retention, access-control, and privacy controls appropriate to real call data.
 
@@ -48,8 +48,8 @@ Environment: Windows host, Acer Aspire Lite AL15-41, AMD Ryzen 5 5500U, 15.3 GB 
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-The local serial benchmark is below the 1.16 calls/s average implied by 100,000 calls per day and has no concurrency margin; the target is not yet validated. The first likely bottlenecks at 10x load are database writes/row locks, transcript JSON storage and reads, and serial outbox polling. Measure with concurrent, representative workload tests; then tune indexes and batch sizes, partition outbox work, scale workers horizontally, and archive transcripts by retention policy. These changes require load-test evidence before claiming capacity.
+Serial throughput is below the 1.16 calls/s daily average; the 12-worker synthetic burst reaches 10.45 calls/s but does not validate sustained capacity. Likely 10x bottlenecks are database writes/locks, transcript JSON I/O, and serial outbox polling. Measure representative sustained load, then tune indexes/batches, partition outbox work, scale workers, and archive transcripts by retention policy.
 
 ## 8. AI Assistance Audit Log
 
-OpenAI ChatGPT and the Codex desktop coding assistant (GPT-6 model family in this work session) were used to review and implement parts of the scaffolding, API, persistence, queue processing, tests, documentation, and benchmark tooling. A test found that the invariant evaluator returned `name` while persistence required `invariant_name`; mapping the field explicitly fixed the failure. A live Docker run found incompatible Celery/Kombu and Redis-client versions; pinned compatible versions resolved the worker startup error. Additional adversarial tests found that user-quoted content was counted as an agent violation; target-role filtering and normalized matching now address that case. The Compose stack and live sample evaluations passed.
+OpenAI ChatGPT and Codex desktop (GPT-6 family in this session) assisted with implementation, tests, documentation, and benchmarks. A test exposed an invariant field mismatch (`name` vs. `invariant_name`), which was fixed in persistence mapping. Docker revealed incompatible Celery/Kombu and Redis-client versions; pinned versions fixed startup. Adversarial tests exposed user-quoted text being reported as an agent violation; target-role filtering and normalized matching fixed this. Docker sample evaluations passed.

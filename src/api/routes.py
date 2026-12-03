@@ -11,6 +11,7 @@ from src.api.dependencies import get_db
 from src.api.schemas import IngestionResponse, SafetyPolicyInput, TranscriptPayload
 from src.db.models import Conversation, JobStatus, OutboxEvent, ProcessingJob, SafetyPolicy
 from src.db.models import AuditRecord, InvariantResult, SafetyViolation
+from src.safety.audit import verify_payload_hash
 
 router = APIRouter(prefix="/api/v1", tags=["conversations"])
 
@@ -153,7 +154,11 @@ def get_job(job_id: str, session: Session = Depends(get_db)) -> dict:
             for item in invariants
         ],
         "audit": (
-            {"event_type": audit.event_type, "content_hash": audit.content_hash}
+            {
+                "event_type": audit.event_type,
+                "content_hash": audit.content_hash,
+                "integrity_valid": verify_payload_hash(audit.payload, audit.content_hash),
+            }
             if audit is not None
             else None
         ),

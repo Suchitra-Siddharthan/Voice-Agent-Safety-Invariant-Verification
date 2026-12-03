@@ -1,10 +1,11 @@
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.api.dependencies import get_db
 from src.db.base import Base
+from src.db.models import AuditRecord
 from src.main import app
 from src.worker.outbox import dispatch_once
 from src.worker.processor import process_job
@@ -63,5 +64,14 @@ def test_policy_ingestion_outbox_worker_and_audit_pipeline() -> None:
         assert body["policy_snapshot"][0]["version"] == 1
         assert body["violations"][0]["rule_code"] == "password_request"
         assert len(body["audit"]["content_hash"]) == 64
+        assert body["audit"]["integrity_valid"] is True
+
+        with factory() as session:
+            audit = session.scalar(select(AuditRecord).where(AuditRecord.job_id == job_id))
+            assert audit is not None
+            audit.payload = {**audit.payload, "status": "ALTERED"}
+            session.commit()
+        tampered_report = client.get(f"/api/v1/jobs/{job_id}")
+        assert tampered_report.json()["audit"]["integrity_valid"] is False
     finally:
         app.dependency_overrides.clear()
