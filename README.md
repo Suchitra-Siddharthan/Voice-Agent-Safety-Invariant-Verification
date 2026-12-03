@@ -54,6 +54,9 @@ flowchart LR
   is limited to 500 turns and 500,000 total transcript characters.
 - `POST /api/v1/policies` stores a versioned rule set. Activating a newer version
   deactivates the previous active version with the same name.
+- `POST /api/v1/voice-calls/{provider}/transcripts` accepts final transcript events
+  from voice platforms. It verifies an HMAC signature, records provider/call IDs,
+  and deduplicates repeated call events.
 - `GET /api/v1/jobs/{job_id}` returns the job state, pinned policy snapshot,
   detected violations, invariant outcomes, and audit hash verification status.
 - `GET /api/v1/health` checks database connectivity; `GET /api/v1/metrics`
@@ -110,15 +113,36 @@ docker compose up --build
 The migration service prepares the schema before the API and workers start. The
 sample-evaluation service waits for the API, processes two synthetic calls, prints
 their outcomes, then exits. The API, worker, database, and Redis stay running.
+Python runtime and transitive packages, including PyMySQL's MySQL authentication
+dependency, are pinned in `requirements.txt`; Docker base, MySQL, and Redis images
+are pinned by digest.
 
-To run a separate serial benchmark against the running stack:
+## Voice-call transcript integration
+
+The provider-neutral webhook accepts final text transcripts; it does not capture or
+transcribe audio. Configure `VOICE_WEBHOOK_SECRET` in the ignored local `.env` file
+using the value from `.env.example`. Send `call_id`, `turns`, and optional metadata
+as JSON. Compute HMAC-SHA256 over the exact raw body prefixed with `{provider}\n`,
+then send `X-Voice-Signature: sha256=<hex digest>`. The provider name is lowercase
+letters, digits, `_`, or `-`; repeated provider/call IDs return the original job.
+
+To measure a short local burst against the running stack:
 
 ```text
-python scripts/benchmark_pipeline.py --samples 100 --concurrency 12
+python scripts/benchmark_pipeline.py --samples 1000 --concurrency 12
 ```
 
-This measures local submit-to-completion latency under a short synthetic burst; it is
-not proof of sustained 100,000-call daily capacity. See `SUBMISSION.md` for results.
+For a separate database and isolated ports, run:
+
+```text
+docker compose -p voice-agent-loadtest -f docker-compose.yml -f docker-compose.loadtest.yml up --build -d
+python scripts/benchmark_pipeline.py --url http://localhost:18000 --samples 1000 --concurrency 12
+docker compose -p voice-agent-loadtest -f docker-compose.yml -f docker-compose.loadtest.yml down -v
+```
+
+The isolated run does not change the regular project's database. This short synthetic
+burst does not prove sustained 100,000-call daily capacity. See `SUBMISSION.md` for
+measured results and environment details.
 ## Test
 
 ```text

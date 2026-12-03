@@ -28,8 +28,8 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=1)
     parser.add_argument("--timeout", type=float, default=30)
     args = parser.parse_args()
-    if args.samples < 1 or args.samples > 500:
-        parser.error("--samples must be between 1 and 500")
+    if args.samples < 1 or args.samples > 10_000:
+        parser.error("--samples must be between 1 and 10,000")
     if args.concurrency < 1 or args.concurrency > 64:
         parser.error("--concurrency must be between 1 and 64")
 

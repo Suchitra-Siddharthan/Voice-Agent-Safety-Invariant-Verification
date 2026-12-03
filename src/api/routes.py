@@ -1,17 +1,25 @@
 """Transcript ingestion routes."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.api.dependencies import get_db
-from src.api.schemas import IngestionResponse, SafetyPolicyInput, TranscriptPayload
+from src.api.schemas import (
+    IngestionResponse,
+    SafetyPolicyInput,
+    TranscriptPayload,
+    VoiceCallTranscriptInput,
+)
 from src.db.models import Conversation, JobStatus, OutboxEvent, ProcessingJob, SafetyPolicy
 from src.db.models import AuditRecord, InvariantResult, SafetyViolation
 from src.safety.audit import verify_payload_hash
+from src.api.voice_webhook import verify_voice_signature
+from src.core.config import settings
 
 router = APIRouter(prefix="/api/v1", tags=["conversations"])
 
@@ -113,6 +121,48 @@ def ingest_transcript(
         job_id=job.id,
         status=job.status,
         duplicate=False,
+    )
+
+
+@router.post(
+    "/voice-calls/{provider}/transcripts",
+    response_model=IngestionResponse,
+    status_code=202,
+    tags=["voice-calls"],
+)
+async def ingest_voice_call_transcript(
+    provider: Annotated[
+        str, Path(min_length=1, max_length=20, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    ],
+    payload: VoiceCallTranscriptInput,
+    request: Request,
+    voice_signature: Annotated[
+        str, Header(alias="X-Voice-Signature", min_length=71, max_length=71)
+    ],
+    session: Session = Depends(get_db),
+) -> IngestionResponse:
+    """Accept a signed provider webhook containing final transcript turns."""
+
+    secret = settings.voice_webhook_secret
+    if not secret:
+        raise HTTPException(status_code=503, detail="Voice webhook integration is not configured")
+    raw_body = await request.body()
+    if not verify_voice_signature(secret, provider, raw_body, voice_signature):
+        raise HTTPException(status_code=401, detail="Invalid voice webhook signature")
+
+    transcript = TranscriptPayload(
+        turns=payload.turns,
+        metadata={
+            **payload.metadata,
+            "voice_provider": provider,
+            "voice_call_id": payload.call_id,
+        },
+    )
+    idempotency_key = f"voice:{provider}:{payload.call_id}"
+    return ingest_transcript(
+        transcript,
+        idempotency_key=idempotency_key,
+        session=session,
     )
 
 

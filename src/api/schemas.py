@@ -33,6 +33,22 @@ class TranscriptPayload(BaseModel):
         return self
 
 
+class VoiceCallTranscriptInput(TranscriptPayload):
+    """Provider-neutral signed voice-call transcript event."""
+
+    call_id: str = Field(min_length=1, max_length=96, pattern=r"^[A-Za-z0-9._-]+$")
+    metadata: dict[str, str | int | float | bool | None] = Field(
+        default_factory=dict, max_length=62
+    )
+
+    @model_validator(mode="after")
+    def metadata_reserves_provider_fields(self) -> "VoiceCallTranscriptInput":
+        reserved = {"voice_provider", "voice_call_id"}
+        if reserved.intersection(self.metadata):
+            raise ValueError("Voice provider metadata keys are reserved")
+        return self
+
+
 class IngestionResponse(BaseModel):
     conversation_id: str
     job_id: str
