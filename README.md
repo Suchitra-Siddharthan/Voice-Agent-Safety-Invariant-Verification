@@ -98,8 +98,10 @@ The exact `literal` mode remains available. Example body:
   invariant evaluation, retry handling, and append-only audit outcomes.
 - **Phase 5:** job outcome, readiness, and Prometheus monitoring endpoints;
   Docker Compose migration, API, dispatcher, and worker services.
-- **Phase 6:** one-command synthetic sample evaluation, serial end-to-end benchmark,
-  and assignment-formatted submission report.
+- **Phase 6:** one-command synthetic sample evaluation, end-to-end benchmarks,
+  isolated load-test stack, and assignment-formatted submission report.
+- **Phase 7:** signed provider-neutral final-transcript webhook, complete runtime
+  dependency pins, clean MySQL startup retry, and fresh-stack load-test verification.
 
 ## Run
 
