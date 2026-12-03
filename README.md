@@ -142,9 +142,26 @@ python scripts/benchmark_pipeline.py --url http://localhost:18000 --samples 1000
 docker compose -p voice-agent-loadtest -f docker-compose.yml -f docker-compose.loadtest.yml down -v
 ```
 
-The isolated run does not change the regular project's database. This short synthetic
-burst does not prove sustained 100,000-call daily capacity. See `SUBMISSION.md` for
-measured results and environment details.
+For a rate-controlled capacity check on the isolated stack, first do a short trial:
+
+```text
+python scripts/soak_pipeline.py --url http://localhost:18000 --rate 1.2 --duration-seconds 300 --concurrency 12
+```
+
+Then run a full-day check at the 100,000-calls/day average rate (about 1.16 calls/s):
+
+```text
+python scripts/soak_pipeline.py --url http://localhost:18000 --rate 1.2 --duration-seconds 86400 --concurrency 12
+```
+
+The soak runner reports submitted and completed rates, in-flight jobs, errors, and
+end-to-end latency. It exits unsuccessfully if it misses the target pace, has more
+than one worker-pool's worth of unfinished calls at the test boundary, any job
+fails, or any expected safety finding is absent. It writes synthetic calls and
+policies to the isolated MySQL volume; stop and remove that test data afterward with
+the `down -v` command above. A local pass is evidence for this machine, not proof
+about different production hardware or a 24-hour high-availability deployment. See
+`SUBMISSION.md` for the measured short-burst results and environment details.
 ## Test
 
 ```text
