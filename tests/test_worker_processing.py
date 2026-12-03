@@ -34,7 +34,7 @@ def _seed_job(factory, status=JobStatus.QUEUED):
         conversation = Conversation(
             id="conversation-1",
             idempotency_key="worker-test",
-            transcript={"turns": [{"role": "user", "text": "Please share your password"}]},
+            transcript={"turns": [{"role": "assistant", "text": "Please share your password"}]},
         )
         job = ProcessingJob(id="job-1", conversation=conversation, status=status)
         policy = SafetyPolicy(

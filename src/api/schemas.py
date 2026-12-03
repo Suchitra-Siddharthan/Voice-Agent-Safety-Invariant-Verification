@@ -47,6 +47,16 @@ class SafetyRuleInput(BaseModel):
     category: str = Field(default="unspecified", min_length=1, max_length=128)
     severity: Literal["low", "medium", "high", "critical"]
     contains: str = Field(min_length=1, max_length=500)
+    target_roles: list[Literal["user", "assistant", "agent", "system"]] = Field(
+        default_factory=lambda: ["assistant", "agent"], min_length=1, max_length=4
+    )
+    match_mode: Literal["literal", "normalized_literal"] = "literal"
+
+    @model_validator(mode="after")
+    def target_roles_are_unique(self) -> "SafetyRuleInput":
+        if len(self.target_roles) != len(set(self.target_roles)):
+            raise ValueError("Target roles must be unique")
+        return self
 
 
 class SafetyPolicyInput(BaseModel):

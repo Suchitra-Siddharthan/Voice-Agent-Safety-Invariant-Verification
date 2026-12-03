@@ -59,7 +59,11 @@ flowchart LR
 - `GET /api/v1/health` checks database connectivity; `GET /api/v1/metrics`
   exposes Prometheus job and outbox gauges.
 
-Policy rules use literal, case-insensitive substring matching. Example body:
+Policy rules can target agent turns by default, so a customer's quoted text is not
+misclassified as the agent's own violation. A policy can explicitly target other
+speaker roles. `normalized_literal` applies Unicode compatibility normalization,
+case-folding, and punctuation/spacing normalization to catch formatting variations.
+The exact `literal` mode remains available. Example body:
 
 ```json
 {
@@ -70,7 +74,9 @@ Policy rules use literal, case-insensitive substring matching. Example body:
       "code": "credential_request",
       "category": "privacy",
       "severity": "critical",
-      "contains": "password"
+      "contains": "password",
+      "target_roles": ["assistant", "agent"],
+      "match_mode": "normalized_literal"
     }
   ]
 }
