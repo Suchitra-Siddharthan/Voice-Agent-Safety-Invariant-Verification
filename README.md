@@ -192,7 +192,8 @@ fails, or any expected safety finding is absent. It writes synthetic calls and
 policies to the isolated MySQL volume; stop and remove that test data afterward with
 the `down -v` command above. A local pass is evidence for this machine, not proof
 about different production hardware or a 24-hour high-availability deployment. See
-`SUBMISSION.md` for the measured short-burst results and environment details.
+`SUBMISSION.md` for measured results, environment details, and the failed high-rate
+soak outcome (MySQL lock-wait timeouts).
 ## Test
 
 ```text

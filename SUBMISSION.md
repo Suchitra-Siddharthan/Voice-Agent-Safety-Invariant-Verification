@@ -6,7 +6,7 @@ Institution & Roll Identifier: College of Engineering, Guindy, Anna University |
 
 GitHub Repository Link: https://github.com/Suchitra-Siddharthan/Voice-Agent-Safety-Invariant-Verification
 
-Target Commit Hash: ff5cc2fe370a5fba072d3a82c0c28415fd3ae981
+Target Commit Hash: 8cd7ce71e655ea13f8aa352d248e5ed055f5dcaf
 
 ## 1. Problem Definition
 
@@ -46,13 +46,13 @@ Detection is literal, not semantic; paraphrases may be missed. Reviewer/admin ac
 
 On 2026-12-03, a synthetic end-to-end run processed 1,000 calls at concurrency 12 with 1,000/1,000 expected detections: p50 1.1155 s, p95 1.3144 s, mean 1.1154 s, range 0.6720-3.0326 s, throughput 10.51 calls/s over 95.121 s. A separate 30-second rate check at 1.2 calls/s completed 36/36 expected detections (p50 0.7144 s, p95 1.2194 s).
 
-On 2026-12-04, a five-minute rate-controlled run targeted 1.20 calls/s and submitted/completed 360/360 synthetic calls with 360/360 expected detections. 359 completed within the injection window (1.197/s); p50 0.6565 s, p95 1.1244 s, mean 0.6839 s, max 2.2833 s. This is short-run evidence only; a 24-hour run was not completed.
+On 2026-12-04, a synthetic soak attempt targeting 8 calls/s submitted 90,793 and completed 90,788 calls; expected detections were 90,788/90,793. It stopped after 12,500.7 s including queue drain with five HTTP 500 submission errors. API logs showed MySQL lock-wait timeouts (error 1205). Actual submitted/completed rates were 7.263/7.262 calls/s; latency p50 0.9312 s, p95 1.4884 s, mean 1.0331 s, max 115.7986 s. The run reported failure: the target pace was missed. It did not reach 100,000 calls or run for 24 hours.
 
-Environment: Windows, Acer Aspire Lite AL15-41, AMD Ryzen 5 5500U, 15.3 GB RAM; Docker Desktop 29.10.1 on WSL2, 12 CPUs and about 7.98 GB available to Docker; Python 3.12, MySQL 8.0.40, Redis 7.4.1. Calls used synthetic two-turn transcripts. These short synthetic runs do not prove sustained 100,000-call/day capacity; no 24-hour run has been completed.
+Environment: Windows on an Acer Aspire Lite AL15-41 (Ryzen 5 5500U, 15.3 GB RAM); Docker Desktop 29.10.1/WSL2 (12 CPUs, about 7.98 GB available), Python 3.12, MySQL 8.0.40, and Redis 7.4.1. Calls used synthetic two-turn transcripts. This local failed soak does not verify sustained production capacity or a 24-hour deployment.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-The 1,000-call burst exceeded the 1.16 calls/s daily average but was not sustained. At 10x traffic, likely bottlenecks are database writes/locks, transcript JSON I/O, and serial outbox polling. Validate with representative sustained workloads, then batch/index database operations, partition outbox dispatch, scale workers, and apply transcript retention/archive policies. Production deployment also needs authenticated roles and privacy controls.
+The 1,000-call burst exceeded the 1.16 calls/s daily average but was not sustained. The soak exposed database lock contention. Other likely bottlenecks are transcript JSON I/O and serial outbox polling. Investigate transaction/index contention before repeating the soak; then scale workers and partition outbox dispatch as needed. Production deployment also needs authenticated roles and privacy controls.
 
 ## 8. AI Assistance Audit Log
 
