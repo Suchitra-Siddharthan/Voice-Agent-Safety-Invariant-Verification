@@ -6,7 +6,7 @@ Institution & Roll Identifier: College of Engineering, Guindy, Anna University |
 
 GitHub Repository Link: https://github.com/Suchitra-Siddharthan/Voice-Agent-Safety-Invariant-Verification
 
-Target Commit Hash: 8cd7ce71e655ea13f8aa352d248e5ed055f5dcaf
+Target Commit Hash: 75f4f704c0a49cd6330d06f9582cc15d27ef9d57
 
 ## 1. Problem Definition
 
@@ -44,16 +44,18 @@ Detection is literal, not semantic; paraphrases may be missed. Reviewer/admin ac
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-On 2026-12-03, a synthetic end-to-end run processed 1,000 calls at concurrency 12 with 1,000/1,000 expected detections: p50 1.1155 s, p95 1.3144 s, mean 1.1154 s, range 0.6720-3.0326 s, throughput 10.51 calls/s over 95.121 s. A separate 30-second rate check at 1.2 calls/s completed 36/36 expected detections (p50 0.7144 s, p95 1.2194 s).
+On 2026-12-03, 1,000 synthetic calls at concurrency 12 completed with 1,000/1,000 expected findings: 10.51 calls/s, p50 1.12 s, p95 1.31 s.
 
-On 2026-12-04, a synthetic soak attempt targeting 8 calls/s submitted 90,793 and completed 90,788 calls; expected detections were 90,788/90,793. It stopped after 12,500.7 s including queue drain with five HTTP 500 submission errors. API logs showed MySQL lock-wait timeouts (error 1205). Actual submitted/completed rates were 7.263/7.262 calls/s; latency p50 0.9312 s, p95 1.4884 s, mean 1.0331 s, max 115.7986 s. The run reported failure: the target pace was missed. It did not reach 100,000 calls or run for 24 hours.
+On 2026-12-04, a pre-fix soak targeting 8/s ended at 90,793 submitted, 90,788 completed, 90,788/90,793 expected findings, and five HTTP 500 errors. It ran 12,500.7 s including drain; API logs showed MySQL lock-wait timeout 1205. Actual rate was 7.263/s; the run missed its target.
 
-Environment: Windows on an Acer Aspire Lite AL15-41 (Ryzen 5 5500U, 15.3 GB RAM); Docker Desktop 29.10.1/WSL2 (12 CPUs, about 7.98 GB available), Python 3.12, MySQL 8.0.40, and Redis 7.4.1. Calls used synthetic two-turn transcripts. This local failed soak does not verify sustained production capacity or a 24-hour deployment.
+After changing the MySQL outbox dispatcher to READ COMMITTED, a five-minute 8/s check completed and detected all 2,203/2,203 calls with zero errors, but achieved 7.343 submitted/s and 7.317 completed/s, missing the target. At 1.2/s, a five-minute check passed: 360/360 calls, all expected findings, zero errors; p95 1.27 s. Short runs do not prove 100,000 calls/day sustained or 100,000 total calls; no 24-hour run was performed.
+
+Environment: Windows, Acer Aspire Lite AL15-41 (Ryzen 5 5500U, 15.3 GB RAM), Docker Desktop 29.10.1/WSL2 (12 CPUs, about 7.98 GB), Python 3.12, MySQL 8.0.40, Redis 7.4.1. Synthetic two-turn transcripts; sustained production capacity and 24-hour operation remain unverified.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-The 1,000-call burst exceeded the 1.16 calls/s daily average but was not sustained. The soak exposed database lock contention. Other likely bottlenecks are transcript JSON I/O and serial outbox polling. Investigate transaction/index contention before repeating the soak; then scale workers and partition outbox dispatch as needed. Production deployment also needs authenticated roles and privacy controls.
+The 1,000-call burst exceeded the 1.16 calls/s daily average but was not sustained. The initial soak exposed database lock contention; the dispatcher isolation change removed errors in the short post-fix checks, though 8/s still exceeded the measured pace. Other likely bottlenecks are transcript JSON I/O and serial outbox polling. Production deployment also needs authenticated roles and privacy controls.
 
 ## 8. AI Assistance Audit Log
 
-OpenAI ChatGPT and Codex desktop (GPT-6 family) assisted with implementation and review. An invariant test exposed a field-name mismatch (`name` versus `invariant_name`) in persistence; the mapping was corrected. Adversarial tests showed quoted user text could be falsely flagged as agent speech; role-aware matching fixed it. Docker startup exposed incompatible Celery/Redis client versions; pinned dependency changes resolved the mismatch. The backend suite passed 26 tests; the frontend production build and fresh database migration succeeded.
+OpenAI ChatGPT and Codex desktop (GPT-6 family) assisted with implementation and review. An invariant test exposed a field-name mismatch (`name` versus `invariant_name`) in persistence; the mapping was corrected. Adversarial tests showed quoted user text could be falsely flagged as agent speech; role-aware matching fixed it. Docker startup exposed incompatible Celery/Redis client versions; pinned dependency changes resolved the mismatch. The backend suite passed 28 tests; the frontend production build and fresh database migration succeeded.
