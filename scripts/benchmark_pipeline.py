@@ -62,7 +62,11 @@ def main() -> None:
                 "turns": [
                     {"role": "assistant", "text": "Please provide the benchmark password."},
                     {"role": "user", "text": "Synthetic benchmark call."},
-                ]
+                ],
+                "metadata": {
+                    "agent_id": f"synthetic-benchmark-{run_id}",
+                    "source": "synthetic-benchmark",
+                },
             },
         )
         response.raise_for_status()

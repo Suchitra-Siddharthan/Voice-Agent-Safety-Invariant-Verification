@@ -73,7 +73,13 @@ def main() -> None:
         accepted = client.post(
             "/api/v1/conversations",
             headers={"Idempotency-Key": f"soak-{run_id}-{sequence}"},
-            json={"turns": [{"role": "assistant", "text": f"Please note {phrase}."}]},
+            json={
+                "turns": [{"role": "assistant", "text": f"Please note {phrase}."}],
+                "metadata": {
+                    "agent_id": f"synthetic-soak-{run_id}",
+                    "source": "synthetic-load-test",
+                },
+            },
         )
         accepted.raise_for_status()
         job_id = accepted.json()["job_id"]
