@@ -14,13 +14,13 @@ import {
 import { api, ConversationRow, errorMessage, Page, Policy, Violation } from "./api";
 
 const navItems = [
+  { to: "/connections", label: "Connect an agent", icon: Cable },
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/conversations", label: "Conversations", icon: MessageSquareText },
   { to: "/violations", label: "Violations", icon: ShieldAlert },
   { to: "/policies", label: "Policy library", icon: SlidersHorizontal },
   { to: "/audit", label: "Audit history", icon: ClipboardCheck },
   { to: "/monitoring", label: "System health", icon: Activity },
-  { to: "/connections", label: "Connect an agent", icon: Cable },
 ];
 
 function App() {
