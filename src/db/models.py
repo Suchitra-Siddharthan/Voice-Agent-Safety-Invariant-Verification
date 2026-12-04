@@ -47,10 +47,16 @@ class Conversation(Base):
     """An idempotently ingested transcript."""
 
     __tablename__ = "conversations"
+    __table_args__ = (
+        UniqueConstraint("voice_provider", "voice_call_id", name="uq_conversations_provider_call"),
+        Index("ix_conversations_provider_received", "voice_provider", "received_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     transcript: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    voice_provider: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    voice_call_id: Mapped[str | None] = mapped_column(String(96), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     job: Mapped[ProcessingJob | None] = relationship(back_populates="conversation", uselist=False)

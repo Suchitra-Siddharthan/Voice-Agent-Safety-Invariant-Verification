@@ -64,7 +64,7 @@ flowchart LR
 - `GET /api/v1/policies` lists immutable versions; `PATCH /api/v1/policies/{id}/status`
   activates or deactivates one version.
 - `GET /api/v1/audit-logs`, `/analytics/overview`, `/analytics/violations`,
-  `/jobs`, and `/monitoring/status` power the read-only audit, chart, and health views.
+  `/jobs`, `/monitoring/status`, and `/integrations/voice` power the audit, dashboard, health, and provider-connection views.
 - `GET /api/v1/jobs/{job_id}` returns the job state, pinned policy snapshot,
   detected violations, invariant outcomes, and audit hash verification status.
 - `GET /api/v1/health` checks database connectivity; `GET /api/v1/metrics`
@@ -95,6 +95,8 @@ The exact `literal` mode remains available. Example body:
 
 ## VoiceGuard dashboard
 
+The **Connect an agent** page shows the signed-transcript webhook URL, reports whether the backend secret is configured, and lists providers after their first valid call. Configure `VOICE_WEBHOOK_SECRET` on the backend and the same value in the provider or a small adapter. The browser never receives the secret. Provider-specific adapters depend on the voice platform's webhook format and signing support.
+
 The React/TypeScript dashboard includes overview analytics, searchable and filterable
 conversation history, transcript details, violation review, policy versions, audit
 events, and system health. The overview uses backend aggregates, and empty states are
@@ -123,6 +125,8 @@ and role-based access are not part of this demo.
 - **Phase 8:** VoiceGuard React/TypeScript dashboard, conversation and violation
   browsing, append-only review events, policy activation, audit history, analytics,
   and live system health views.
+- **Phase 9:** Provider-neutral voice-agent connection guide, secret readiness,
+  received-provider activity, and indexed provider/call tracking.
 
 ## Run
 

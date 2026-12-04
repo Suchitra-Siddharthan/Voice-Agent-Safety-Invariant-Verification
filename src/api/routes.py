@@ -84,11 +84,13 @@ def _existing_response(session: Session, key: str, transcript: dict) -> Ingestio
     )
 
 
-@router.post("/conversations", response_model=IngestionResponse, status_code=202)
-def ingest_transcript(
+def _persist_transcript(
     payload: TranscriptPayload,
-    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=128),
-    session: Session = Depends(get_db),
+    idempotency_key: str,
+    session: Session,
+    *,
+    voice_provider: str | None = None,
+    voice_call_id: str | None = None,
 ) -> IngestionResponse:
     """Persist a transcript and its queue event atomically."""
 
@@ -97,7 +99,12 @@ def ingest_transcript(
     if existing is not None:
         return existing
 
-    conversation = Conversation(idempotency_key=idempotency_key, transcript=transcript)
+    conversation = Conversation(
+        idempotency_key=idempotency_key,
+        transcript=transcript,
+        voice_provider=voice_provider,
+        voice_call_id=voice_call_id,
+    )
     job_id = str(uuid.uuid4())
     job = ProcessingJob(id=job_id, conversation=conversation, status=JobStatus.RECEIVED)
     event = OutboxEvent(
@@ -110,10 +117,12 @@ def ingest_transcript(
         session.commit()
     except IntegrityError:
         session.rollback()
-        # A concurrent request may have won the unique idempotency-key race.
+        # A concurrent request may have won either uniqueness race.
         existing = _existing_response(session, idempotency_key, transcript)
         if existing is not None:
             return existing
+        if voice_provider is not None:
+            raise HTTPException(status_code=409, detail="Provider call ID was already received")
         raise
 
     return IngestionResponse(
@@ -123,6 +132,14 @@ def ingest_transcript(
         duplicate=False,
     )
 
+
+@router.post("/conversations", response_model=IngestionResponse, status_code=202)
+def ingest_transcript(
+    payload: TranscriptPayload,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=128),
+    session: Session = Depends(get_db),
+) -> IngestionResponse:
+    return _persist_transcript(payload, idempotency_key, session)
 
 @router.post(
     "/voice-calls/{provider}/transcripts",
@@ -159,10 +176,12 @@ async def ingest_voice_call_transcript(
         },
     )
     idempotency_key = f"voice:{provider}:{payload.call_id}"
-    return ingest_transcript(
+    return _persist_transcript(
         transcript,
-        idempotency_key=idempotency_key,
-        session=session,
+        idempotency_key,
+        session,
+        voice_provider=provider,
+        voice_call_id=payload.call_id,
     )
 
 

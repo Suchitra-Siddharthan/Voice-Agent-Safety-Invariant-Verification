@@ -78,6 +78,13 @@ def test_voice_webhook_authenticates_provider_and_deduplicates_call(monkeypatch)
     assert replay.json()["duplicate"] is True
     assert replay.json()["job_id"] == accepted.json()["job_id"]
     assert wrong_provider.status_code == 401
+    connection_status = client.get("/api/v1/integrations/voice")
+    assert connection_status.status_code == 200
+    connection_data = connection_status.json()
+    assert connection_data["server_secret_configured"] is True
+    assert connection_data["accepted_calls"] == 1
+    assert connection_data["providers"][0]["provider"] == "demo"
+    assert "test-only-webhook-secret" not in connection_status.text
     with factory() as session:
         conversations = session.scalars(select(Conversation)).all()
         assert len(conversations) == 1

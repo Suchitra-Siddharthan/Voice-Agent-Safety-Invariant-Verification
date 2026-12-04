@@ -32,6 +32,33 @@ from src.worker.celery_app import celery_app
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
 
+@router.get("/integrations/voice")
+def voice_integration_status(session: Session = Depends(get_db)) -> dict:
+    """Return safe connection status without ever returning the webhook secret."""
+
+    grouped = session.execute(
+        select(
+            Conversation.voice_provider,
+            func.count(Conversation.id),
+            func.max(Conversation.received_at),
+        )
+        .where(Conversation.voice_provider.is_not(None))
+        .group_by(Conversation.voice_provider)
+        .order_by(func.max(Conversation.received_at).desc())
+        .limit(50)
+    ).all()
+    providers = [
+        {"provider": name, "calls_received": total, "last_call_at": _iso(last_call)}
+        for name, total, last_call in grouped
+    ]
+    return {
+        "server_secret_configured": bool(settings.voice_webhook_secret),
+        "endpoint_template": "/api/v1/voice-calls/{provider}/transcripts",
+        "accepted_calls": sum(item["calls_received"] for item in providers),
+        "providers": providers,
+    }
+
+
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 

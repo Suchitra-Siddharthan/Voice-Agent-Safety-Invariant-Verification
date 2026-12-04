@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
 import {
   Activity, AlertTriangle, ArrowRight, ArrowUpRight, AudioLines,
-  Check, ChevronDown, CircleHelp, ClipboardCheck, Clock3, FileSearch, FileText,
+  Cable, Check, ChevronDown, CircleHelp, ClipboardCheck, Clock3, Copy, FileSearch, FileText,
   LayoutDashboard, ListFilter, LoaderCircle, Menu, MessageSquareText, Plus,
   RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal,
   Workflow, X,
@@ -20,6 +20,7 @@ const navItems = [
   { to: "/policies", label: "Policy library", icon: SlidersHorizontal },
   { to: "/audit", label: "Audit history", icon: ClipboardCheck },
   { to: "/monitoring", label: "System health", icon: Activity },
+  { to: "/connections", label: "Connect an agent", icon: Cable },
 ];
 
 function App() {
@@ -190,6 +191,32 @@ function AuditLogs() {
   </>;
 }
 
+type VoiceIntegration = {server_secret_configured:boolean;endpoint_template:string;accepted_calls:number;providers:Array<{provider:string;calls_received:number;last_call_at:string|null}>};
+function Connections() {
+  const {data,loading,error,refresh} = useApi<VoiceIntegration>("/integrations/voice");
+  const [provider,setProvider] = useState("my-agent");
+  const [copied,setCopied] = useState(false);
+  const slug = provider.trim().toLowerCase();
+  const validSlug = /^[a-z0-9][a-z0-9_-]{0,19}$/.test(slug);
+  const endpoint = validSlug ? `${window.location.origin}/api/v1/voice-calls/${slug}/transcripts` : "Enter a provider ID (letters, numbers, _ or -)";
+  const copyEndpoint = async () => { if(!validSlug)return; await navigator.clipboard.writeText(endpoint); setCopied(true); window.setTimeout(()=>setCopied(false),1800); };
+  const current = data?.providers.find(item=>item.provider===slug);
+  return <><PageHeading eyebrow="INTEGRATIONS / VOICE" title="Connect a voice agent" description="Send completed call transcripts here so VoiceGuard can check policies and record results." action={<button className="button button-secondary" onClick={()=>void refresh()}><RefreshCw size={15}/> Refresh status</button>}/>
+    {error&&<ErrorBox message={error} retry={()=>void refresh()}/>}
+    <div className="connection-status-row"><div className="connection-status-card"><span>Server signing secret</span><strong>{loading?"Checking…":data?.server_secret_configured?"Configured":"Not configured"}</strong><Badge tone={data?.server_secret_configured?"green":"amber"}>{data?.server_secret_configured?"Ready for signed calls":"Setup needed"}</Badge></div><div className="connection-status-card"><span>Calls received</span><strong>{loading?"—":count(data?.accepted_calls)}</strong><span className="connection-hint">{current?`${current.calls_received} from ${slug}`:"Choose a provider ID to see its activity"}</span></div></div>
+    <Panel title="1. Create the webhook address" subtitle="Use a short provider ID, such as vapi, retell, or your adapter name.">
+      <div className="connection-controls"><label className="connection-label">Provider ID<input className="filter-input" value={provider} onChange={event=>setProvider(event.target.value)} maxLength={20} placeholder="my-agent"/></label><label className="connection-label connection-url">Webhook URL<div className="copy-field"><input className="filter-input" readOnly value={endpoint}/><button className="button button-secondary" disabled={!validSlug} onClick={()=>void copyEndpoint()}><Copy size={14}/>{copied?"Copied":"Copy"}</button></div></label></div>
+    </Panel>
+    <Panel title="2. Configure the agent platform" subtitle="The platform must send each completed call transcript to the URL above.">
+      <ol className="connection-steps"><li><strong>Set the same signing secret on both sides.</strong><span>Set VOICE_WEBHOOK_SECRET in the backend .env file and configure that value in your provider or adapter. VoiceGuard shows only whether it is set; it never displays the secret.</span></li><li><strong>Send this transcript shape as JSON.</strong><pre className="connection-code">{`{\n  "call_id": "unique-call-id",\n  "turns": [\n    {"role": "assistant", "text": "Hello, how can I help?"},\n    {"role": "user", "text": "I need help with my account."}\n  ]\n}`}</pre></li><li><strong>Sign and send the request.</strong><span>POST the exact JSON bytes with Content-Type: application/json and X-Voice-Signature: sha256=&lt;hex HMAC-SHA256&gt;. Sign the bytes provider-ID + newline + raw JSON body using the shared secret. If the platform cannot create this signature/header, connect it through a small server-side adapter.</span></li></ol>
+      {!loading&&!data?.server_secret_configured&&<div className="connection-warning"><AlertTriangle size={17}/><span>The backend secret is not set yet. Signed calls will be rejected until it is configured.</span></div>}
+    </Panel>
+    <Panel title="3. Confirm calls are arriving" subtitle="A provider appears here after its first valid signed transcript." action={<span className="connection-total">{count(data?.providers.length)} providers</span>}>
+      {loading?<Loading/>:error?null:data?.providers.length?<div className="table-scroll"><table><thead><tr><th>Provider ID</th><th>Calls received</th><th>Last call</th><th>Status</th></tr></thead><tbody>{data.providers.map(item=><tr key={item.provider}><td><code>{item.provider}</code></td><td>{count(item.calls_received)}</td><td>{dateTime(item.last_call_at)}</td><td><Badge tone="green">Receiving</Badge></td></tr>)}</tbody></table></div>:<Empty title="No voice agents connected yet" detail="Configure your provider or adapter, then send its first signed final transcript."/>}
+    </Panel>
+  </>;
+}
+
 type MonitoringData = {database:string;redis:string;workers:string[];worker_count:number;jobs_by_status:Record<string,number>;outbox_pending:number;checked_at:string};
 function Monitoring() {
   const {data,loading,error,refresh} = useApi<MonitoringData>("/monitoring/status");
@@ -204,7 +231,7 @@ function Monitoring() {
 }
 
 function AppRoutes() {
-  return <Routes><Route element={<App/>}><Route index element={<Dashboard/>}/><Route path="conversations" element={<Conversations/>}/><Route path="conversations/:id" element={<ConversationDetails/>}/><Route path="violations" element={<Violations/>}/><Route path="policies" element={<Policies/>}/><Route path="audit" element={<AuditLogs/>}/><Route path="monitoring" element={<Monitoring/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Route></Routes>;
+  return <Routes><Route element={<App/>}><Route index element={<Dashboard/>}/><Route path="conversations" element={<Conversations/>}/><Route path="conversations/:id" element={<ConversationDetails/>}/><Route path="violations" element={<Violations/>}/><Route path="policies" element={<Policies/>}/><Route path="audit" element={<AuditLogs/>}/><Route path="monitoring" element={<Monitoring/>}/><Route path="connections" element={<Connections/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Route></Routes>;
 }
 
 export default AppRoutes;
