@@ -6,7 +6,7 @@ Institution & Roll Identifier: College of Engineering, Guindy, Anna University |
 
 GitHub Repository Link: https://github.com/Suchitra-Siddharthan/Voice-Agent-Safety-Invariant-Verification
 
-Target Commit Hash: e2da6e398a13a7a6bb0e9275e15bda5d7866a724
+Target Commit Hash: e005f0aa9645532d92d35ddcae6d05306aa188b9
 
 ## 1. Problem Definition
 
@@ -43,6 +43,8 @@ Detection is literal, not semantic; paraphrases may be missed. Reviewer/admin ac
 ## 6. Empirical Benchmarks & Performance Metrics
 
 On 2026-12-03, a synthetic end-to-end run processed 1,000 calls at concurrency 12 with 1,000/1,000 expected detections: p50 1.1155 s, p95 1.3144 s, mean 1.1154 s, range 0.6720-3.0326 s, throughput 10.51 calls/s over 95.121 s. A separate 30-second rate check at 1.2 calls/s completed 36/36 expected detections (p50 0.7144 s, p95 1.2194 s).
+
+On 2026-12-04, a five-minute rate-controlled run targeted 1.20 calls/s and submitted/completed 360/360 synthetic calls with 360/360 expected detections. 359 completed within the injection window (1.197/s); p50 0.6565 s, p95 1.1244 s, mean 0.6839 s, max 2.2833 s. This is short-run evidence only; the full-day run is still pending.
 
 Environment: Windows, Acer Aspire Lite AL15-41, AMD Ryzen 5 5500U, 15.3 GB RAM; Docker Desktop 29.10.1 on WSL2, 12 CPUs and about 7.98 GB available to Docker; Python 3.12, MySQL 8.0.40, Redis 7.4.1. Calls used synthetic two-turn transcripts. These short synthetic runs do not prove sustained 100,000-call/day capacity; no 24-hour run has been completed.
 
