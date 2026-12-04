@@ -10,7 +10,7 @@ Target Commit Hash: 4056ca40301bda5b1130223af804ea8c4cb1e699
 
 ## 1. Problem Definition
 
-Continuously inspect AI voice-agent calls for configurable policy violations and processing failures at a stated scale of 100,000 calls per day. This implementation accepts final transcripts; audio capture and speech recognition are outside scope.
+Audit 100,000 daily voice-agent calls for policy violations and safety breaches. This prototype processes final transcripts; audio capture and speech recognition are out of scope.
 
 The asynchronous API, transactional outbox, and worker architecture is designed for the 100,000-calls/day target (about 1.16 calls/second on average); sustained capacity at that scale has not been verified.
 
@@ -26,7 +26,7 @@ Asynchronous processing adds queue latency but isolates ingestion from analysis 
 
 ## 3. User Interface Design
 
-The React dashboard shows call volume, searchable conversations and transcripts, violations and review actions, policy versions, audit history, and system health. Its connection screen runs a safe/unsafe sample check, offers a free scripted safe/unsafe conversation sent through the normal checker on request, and explains real-agent setup. The scripted demo is not a live AI or voice service. Sidebar status polls database, Redis, and worker health; its violation badge counts open findings. FastAPI OpenAPI remains available for API exploration.
+The React dashboard shows call volume, searchable transcripts, findings and review actions, policy versions, audit history, and system health. Connect offers sample checks and an on-demand scripted conversation through the same checker; it is not live AI or voice. Health and open-finding counts come from APIs. FastAPI OpenAPI supports API exploration.
 
 ## 4. System Architecture & Technical Approach
 
@@ -54,7 +54,7 @@ Environment: Windows, Acer Aspire Lite AL15-41 (Ryzen 5 5500U, 15.3 GB RAM), Doc
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-The 1,000-call burst exceeded the 1.16 calls/s daily average but was not sustained. The initial soak exposed database lock contention; the dispatcher isolation change removed errors in the short post-fix checks, though 8/s still exceeded the measured pace. Other likely bottlenecks are transcript JSON I/O and serial outbox polling. Production deployment also needs authenticated roles and privacy controls.
+At 10× throughput, measured MySQL lock contention and serial outbox polling are the first risks. Remediation: batch and partition outbox claims, index and paginate transcript reads, then scale workers horizontally and rebenchmark. The READ COMMITTED change removed errors in short checks, but 8/s still exceeded measured throughput. Production also needs authenticated roles and privacy controls.
 
 ## 8. AI Assistance Audit Log
 

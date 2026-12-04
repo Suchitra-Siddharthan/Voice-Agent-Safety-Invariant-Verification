@@ -1,8 +1,8 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import {
   Activity, AlertTriangle, ArrowRight, AudioLines,
-  Cable, Check, CircleHelp, ClipboardCheck, Clock3, Copy, FileSearch, FileText,
+  Cable, Check, ClipboardCheck, Clock3, Copy, FileSearch, FileText,
   LayoutDashboard, ListFilter, LoaderCircle, Menu, MessageSquareText, Plus,
   RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal,
   Workflow, X,
@@ -25,6 +25,7 @@ const navItems = [
 
 function App() {
   const [mobileNav, setMobileNav] = useState(false);
+  const location = useLocation();
   const {data:system,error:systemError,loading:systemLoading,refresh:refreshSystem} = useApi<MonitoringStatus>("/monitoring/status");
   useEffect(() => {
     const timer=window.setInterval(()=>void refreshSystem(),30000);
@@ -33,18 +34,25 @@ function App() {
   const systemReady=system?.database==="healthy"&&system.redis==="healthy"&&system.worker_count>0;
   const systemLabel=systemLoading&&!system?"Checking system":systemError?"Status unavailable":systemReady?"Pipeline healthy":"Pipeline needs attention";
   const systemTone=systemReady?"pulse-ok":systemError?"pulse-error":"pulse-warn";
+  const pageName = location.pathname === "/" ? "Safety overview"
+    : location.pathname === "/connections" ? "Connect an agent"
+    : location.pathname.startsWith("/conversations/") ? "Conversation details"
+    : location.pathname === "/conversations" ? "Conversations"
+    : location.pathname === "/violations" ? "Violations"
+    : location.pathname === "/policies" ? "Policy library"
+    : location.pathname === "/audit" ? "Audit history"
+    : "System health";
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
-        <div className="brand"><div className="brand-mark"><AudioLines size={21} /></div><div><strong>VoiceGuard</strong><small>SAFETY OPERATIONS</small></div><button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18}/></button></div>
-        <div className="workspace-switch"><span><small>PROJECT</small><strong>Campus Challenge</strong></span></div>
+        <div className="brand"><div className="brand-mark"><AudioLines size={21} /></div><div><strong>VoiceGuard</strong><small>SAFETY OPERATIONS</small></div></div>
         <div className="nav-caption">MONITORING</div>
         <nav>{navItems.map(({to,label,icon:Icon,end}) => <NavLink key={to} to={to} end={end} onClick={() => setMobileNav(false)} className={({isActive}) => `nav-link ${isActive ? "nav-active" : ""}`}><Icon size={18}/><span>{label}</span>{label === "Violations" && Boolean(system?.open_violations) && <span className="nav-count" aria-label={`${system?.open_violations} findings need review`}>{system!.open_violations>99?"99+":count(system?.open_violations)}</span>}</NavLink>)}</nav>
         <div className="sidebar-bottom"><div className="sidebar-status"><span className={`pulse ${systemTone}`}/>{systemLabel}</div><span className="sidebar-note">{system?`Database ${system.database} · Redis ${system.redis} · ${count(system.worker_count)} workers`:"Checks update every 30 seconds"}</span></div>
       </aside>
       {mobileNav && <button className="nav-scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation"/>}
       <main className="main-area">
-        <header className="topbar"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb"><span>Workspace</span><span className="crumb-sep">/</span><strong>Safety overview</strong></div><div className="top-actions"><div className="live-pill" title={system?`Database: ${system.database}; Redis: ${system.redis}; workers: ${system.worker_count}`:"Checking database, Redis, and workers"}><span className={`pulse ${systemTone}`}/>{systemLabel}</div><button className="icon-button help-button" aria-label="Help"><CircleHelp size={18}/></button><div className="avatar">SS</div></div></header>
+        <header className="topbar"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu" aria-expanded={mobileNav}><Menu size={19}/></button><div className="crumb"><span>Workspace</span><span className="crumb-sep">/</span><strong>{pageName}</strong></div><div className="top-actions"><div className="live-pill" title={system?`Database: ${system.database}; Redis: ${system.redis}; workers: ${system.worker_count}`:"Checking database, Redis, and workers"}><span className={`pulse ${systemTone}`}/>{systemLabel}</div></div></header>
         <div className="page-wrap"><Outlet /></div>
       </main>
     </div>
