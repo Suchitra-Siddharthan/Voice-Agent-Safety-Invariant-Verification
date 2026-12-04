@@ -17,3 +17,18 @@
 @media(max-width:600px){.mock-agent-controls,.mock-chat-actions{align-items:stretch;flex-direction:column}.mock-agent-controls .connection-label{width:100%}.mock-bubble{max-width:95%}.mock-chat-form .button{padding-inline:10px}}
 .workspace-switch{cursor:default}.workspace-switch>span:first-child{flex:1}.pulse-error{background:#ec7f83!important;box-shadow:0 0 0 4px #472a2d!important}.pulse-warn{background:#edac5b!important;box-shadow:0 0 0 4px #493c29!important}.nav-count{margin-left:auto;min-width:18px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:#623136;color:#ffb0b3;font-size:9px;font-weight:700;font-variant-numeric:tabular-nums}.stat-trend{max-width:48%;justify-content:flex-end;text-align:right;line-height:1.35}
 @media(max-width:430px){.live-pill{font-size:9px;width:auto;height:27px;padding:0 8px}}
+.connection-status-row{align-items:stretch;margin-bottom:16px}
+.connection-status-card{display:flex;justify-content:space-between;gap:14px;min-height:82px}
+.connection-status-card>div{display:grid;align-content:center;gap:7px}
+.connection-status-card>div>span{font-size:10px;color:#91a3a4}
+.connection-status-card>div>strong{font-size:16px;color:#e8efed}
+.connection-status-card .connection-hint{align-self:center;font-size:10px;color:#819397;text-align:right}
+.connection-steps{display:grid;grid-template-columns:minmax(190px,.85fr) minmax(340px,1.65fr) minmax(220px,1fr);gap:12px;margin:0;padding:0}
+.connection-step{display:flex;min-width:0;flex-direction:column;padding:15px;background:#142126;border:1px solid #293a40;border-radius:9px}
+.connection-step-title{display:flex;align-items:center;gap:9px;color:#e8efed;font-size:12px}
+.connection-step-title>span{display:grid;width:23px;height:23px;flex:0 0 23px;place-items:center;border-radius:50%;background:#1d3c35;color:#5bd7b5;font-size:11px;font-weight:700}
+.connection-step p{min-height:48px;margin:10px 0 14px;color:#91a2a5;font-size:10px;line-height:1.55}
+.connection-step .connection-label{width:100%;margin-top:auto}
+.connection-step>.button{align-self:flex-start;margin-top:auto}
+@media(max-width:900px){.connection-steps{grid-template-columns:1fr 1.5fr}.connection-step:last-child{grid-column:1/-1}}
+@media(max-width:600px){.connection-steps{grid-template-columns:1fr}.connection-step:last-child{grid-column:auto}.connection-status-card{align-items:flex-start;flex-direction:column}.connection-status-card .connection-hint{text-align:left}.connection-step p{min-height:0}}
