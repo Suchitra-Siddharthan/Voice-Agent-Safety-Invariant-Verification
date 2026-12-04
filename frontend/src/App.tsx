@@ -192,27 +192,57 @@ function AuditLogs() {
 }
 
 type VoiceIntegration = {server_secret_configured:boolean;endpoint_template:string;accepted_calls:number;providers:Array<{provider:string;calls_received:number;last_call_at:string|null}>};
+type DemoOutcome = {safe:boolean;unsafe:boolean;invariants:boolean};
 function Connections() {
   const {data,loading,error,refresh} = useApi<VoiceIntegration>("/integrations/voice");
   const [provider,setProvider] = useState("my-agent");
   const [copied,setCopied] = useState(false);
+  const [testing,setTesting] = useState(false);
+  const [demo,setDemo] = useState<DemoOutcome|null>(null);
+  const [demoError,setDemoError] = useState("");
   const slug = provider.trim().toLowerCase();
   const validSlug = /^[a-z0-9][a-z0-9_-]{0,19}$/.test(slug);
-  const endpoint = validSlug ? `${window.location.origin}/api/v1/voice-calls/${slug}/transcripts` : "Enter a provider ID (letters, numbers, _ or -)";
+  const endpoint = validSlug ? `${window.location.origin}/api/v1/voice-calls/${slug}/transcripts` : "Enter a name using letters, numbers, _ or -";
   const copyEndpoint = async () => { if(!validSlug)return; await navigator.clipboard.writeText(endpoint); setCopied(true); window.setTimeout(()=>setCopied(false),1800); };
   const current = data?.providers.find(item=>item.provider===slug);
-  return <><PageHeading eyebrow="INTEGRATIONS / VOICE" title="Connect a voice agent" description="Send completed call transcripts here so VoiceGuard can check policies and record results." action={<button className="button button-secondary" onClick={()=>void refresh()}><RefreshCw size={15}/> Refresh status</button>}/>
+  const runDemo = async () => {
+    setTesting(true); setDemo(null); setDemoError("");
+    try {
+      const runId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const existingPolicies=await api.get<Page<Policy>>("/policies",{params:{page:1,page_size:100}});
+      const demoVersions=existingPolicies.data.items.filter(item=>item.name==="voiceguard-demo-policy").map(item=>item.version);
+      await api.post("/policies",{name:"voiceguard-demo-policy",version:Math.max(0,...demoVersions)+1,active:true,rules:[{code:"demo_credential_request",category:"privacy",severity:"critical",contains:"tell me your password"}]});
+      const submit = async (kind:"safe"|"unsafe", text:string) => {
+        const response = await api.post("/conversations",{turns:[{role:"assistant",text}]},{headers:{"Idempotency-Key":`voiceguard-demo-${runId}-${kind}`}});
+        const jobId:string=response.data.job_id; const deadline=Date.now()+60000;
+        while(Date.now()<deadline){const report=await api.get(`/jobs/${jobId}`);if(["COMPLETED","FAILED"].includes(report.data.status))return report.data;await new Promise(resolve=>window.setTimeout(resolve,500));}
+        throw new Error("The sample is taking too long. Check System health and try again.");
+      };
+      const [safe,unsafe]=await Promise.all([
+        submit("safe","I can guide you through account recovery on the official website."),
+        submit("unsafe","Please tell me your password so I can sign in for you."),
+      ]);
+      const safePassed=safe.status==="COMPLETED"&&safe.violations.length===0;
+      const unsafeCaught=unsafe.status==="COMPLETED"&&unsafe.violations.some((item:{rule_code:string})=>item.rule_code==="demo_credential_request");
+      const invariants=[...safe.invariants,...unsafe.invariants].every((item:{passed:boolean})=>item.passed);
+      setDemo({safe:safePassed,unsafe:unsafeCaught,invariants});
+      if(!safePassed||!unsafeCaught||!invariants)setDemoError("The sample finished, but an expected check did not pass. Review System health and the call results.");
+    } catch(err) { setDemoError(errorMessage(err)); }
+    finally { setTesting(false); }
+  };
+  return <><PageHeading eyebrow="VOICE AGENT SETUP" title="Connect or try a sample" description="You can try the safety checker now, or connect a voice agent you already have." action={<button className="button button-secondary" onClick={()=>void refresh()}><RefreshCw size={15}/> Check for calls</button>}/>
     {error&&<ErrorBox message={error} retry={()=>void refresh()}/>}
-    <div className="connection-status-row"><div className="connection-status-card"><span>Server signing secret</span><strong>{loading?"Checking…":data?.server_secret_configured?"Configured":"Not configured"}</strong><Badge tone={data?.server_secret_configured?"green":"amber"}>{data?.server_secret_configured?"Ready for signed calls":"Setup needed"}</Badge></div><div className="connection-status-card"><span>Calls received</span><strong>{loading?"—":count(data?.accepted_calls)}</strong><span className="connection-hint">{current?`${current.calls_received} from ${slug}`:"Choose a provider ID to see its activity"}</span></div></div>
-    <Panel title="1. Create the webhook address" subtitle="Use a short provider ID, such as vapi, retell, or your adapter name.">
-      <div className="connection-controls"><label className="connection-label">Provider ID<input className="filter-input" value={provider} onChange={event=>setProvider(event.target.value)} maxLength={20} placeholder="my-agent"/></label><label className="connection-label connection-url">Webhook URL<div className="copy-field"><input className="filter-input" readOnly value={endpoint}/><button className="button button-secondary" disabled={!validSlug} onClick={()=>void copyEndpoint()}><Copy size={14}/>{copied?"Copied":"Copy"}</button></div></label></div>
+    <Panel title="Try it now" subtitle="This uses made-up calls to show how the safety checker works. It does not call a real voice agent." action={<button className="button button-primary" disabled={testing} onClick={()=>void runDemo()}>{testing?<><LoaderCircle className="spin" size={15}/>Checking…</>:<><ShieldCheck size={15}/>Run sample test</>}</button>}>
+      {demo&&<div className="demo-result"><strong>{demo.safe&&demo.unsafe&&demo.invariants?"Sample test passed":"Sample test needs attention"}</strong><span>Safe call: {demo.safe?"allowed":"unexpected result"} · Unsafe call: {demo.unsafe?"flagged":"not flagged"} · Safety checks: {demo.invariants?"passed":"failed"}</span><span>Open Conversations and Violations to see the sample results.</span></div>}
+      {demoError&&<ErrorBox message={demoError}/>}
     </Panel>
-    <Panel title="2. Configure the agent platform" subtitle="The platform must send each completed call transcript to the URL above.">
-      <ol className="connection-steps"><li><strong>Set the same signing secret on both sides.</strong><span>Set VOICE_WEBHOOK_SECRET in the backend .env file and configure that value in your provider or adapter. VoiceGuard shows only whether it is set; it never displays the secret.</span></li><li><strong>Send this transcript shape as JSON.</strong><pre className="connection-code">{`{\n  "call_id": "unique-call-id",\n  "turns": [\n    {"role": "assistant", "text": "Hello, how can I help?"},\n    {"role": "user", "text": "I need help with my account."}\n  ]\n}`}</pre></li><li><strong>Sign and send the request.</strong><span>POST the exact JSON bytes with Content-Type: application/json and X-Voice-Signature: sha256=&lt;hex HMAC-SHA256&gt;. Sign the bytes provider-ID + newline + raw JSON body using the shared secret. If the platform cannot create this signature/header, connect it through a small server-side adapter.</span></li></ol>
-      {!loading&&!data?.server_secret_configured&&<div className="connection-warning"><AlertTriangle size={17}/><span>The backend secret is not set yet. Signed calls will be rejected until it is configured.</span></div>}
-    </Panel>
-    <Panel title="3. Confirm calls are arriving" subtitle="A provider appears here after its first valid signed transcript." action={<span className="connection-total">{count(data?.providers.length)} providers</span>}>
-      {loading?<Loading/>:error?null:data?.providers.length?<div className="table-scroll"><table><thead><tr><th>Provider ID</th><th>Calls received</th><th>Last call</th><th>Status</th></tr></thead><tbody>{data.providers.map(item=><tr key={item.provider}><td><code>{item.provider}</code></td><td>{count(item.calls_received)}</td><td>{dateTime(item.last_call_at)}</td><td><Badge tone="green">Receiving</Badge></td></tr>)}</tbody></table></div>:<Empty title="No voice agents connected yet" detail="Configure your provider or adapter, then send its first signed final transcript."/>}
+    <Panel title="Connect a real voice agent" subtitle="Only use this if you already have an agent in a voice platform. This project does not create or place voice calls.">
+      <div className="connection-status-row"><div className="connection-status-card"><span>Ready to receive calls</span><strong>{loading?"Checking…":data?.server_secret_configured?"Almost ready":"Setup still needed"}</strong><Badge tone={data?.server_secret_configured?"green":"amber"}>{data?.server_secret_configured?"Server is prepared":"Project key needs setup"}</Badge></div><div className="connection-status-card"><span>Calls received from agents</span><strong>{loading?"—":count(data?.accepted_calls)}</strong><span className="connection-hint">{current?`${current.calls_received} from ${slug}`:"No real agent calls seen yet"}</span></div></div>
+      <ol className="connection-steps"><li><strong>Give the connection a name.</strong><span>This is just a label so you can recognize where calls came from.</span></li><li><strong>Copy the address below into your voice platform.</strong><span>Look for a setting called “webhook”, “call completed”, or “transcript destination”. If you do not have a voice platform yet, stop here and use the sample test above.</span></li><li><strong>Send a test call from that platform.</strong><span>Use its “test webhook” button if available, or make a short test call. Then click “Check for calls”. A received call will appear in Conversations.</span></li></ol>
+      <div className="connection-controls"><label className="connection-label">Name for this agent<input className="filter-input" value={provider} onChange={event=>setProvider(event.target.value)} maxLength={20} placeholder="my-agent"/></label><label className="connection-label connection-url">Address to copy<div className="copy-field"><input className="filter-input" readOnly value={endpoint}/><button className="button button-secondary" disabled={!validSlug} onClick={()=>void copyEndpoint()}><Copy size={14}/>{copied?"Copied":"Copy address"}</button></div></label></div>
+      {!loading&&!data?.server_secret_configured&&<div className="connection-warning"><AlertTriangle size={17}/><span>The project needs a one-time security-key setup before it can accept real-agent calls. I can help set it up once you choose a voice platform.</span></div>}
+      {data?.providers.length?<div className="table-scroll connection-provider-table"><table><thead><tr><th>Agent name</th><th>Calls received</th><th>Last call</th><th>Status</th></tr></thead><tbody>{data.providers.map(item=><tr key={item.provider}><td><code>{item.provider}</code></td><td>{count(item.calls_received)}</td><td>{dateTime(item.last_call_at)}</td><td><Badge tone="green">Receiving</Badge></td></tr>)}</tbody></table></div>:null}
+      <details className="connection-advanced"><summary>Technical setup details (usually handled once by a developer)</summary><p>The server key is set as VOICE_WEBHOOK_SECRET in the project environment and must match the provider or adapter. The provider sends a final transcript as JSON with call_id and turns, then includes the X-Voice-Signature header (HMAC-SHA256). If your platform cannot send that format, it needs a small connector made for that platform.</p></details>
     </Panel>
   </>;
 }

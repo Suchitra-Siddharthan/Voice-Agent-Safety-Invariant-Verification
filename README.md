@@ -95,7 +95,7 @@ The exact `literal` mode remains available. Example body:
 
 ## VoiceGuard dashboard
 
-The **Connect an agent** page shows the signed-transcript webhook URL, reports whether the backend secret is configured, and lists providers after their first valid call. Configure `VOICE_WEBHOOK_SECRET` on the backend and the same value in the provider or a small adapter. The browser never receives the secret. Provider-specific adapters depend on the voice platform's webhook format and signing support.
+The **Connect an agent** page shows the signed-transcript webhook URL, reports whether the backend secret is configured, and lists providers after their first valid call. Configure `VOICE_WEBHOOK_SECRET` on the backend and the same value in the provider or a small adapter. The browser never receives the secret. Provider-specific adapters depend on the voice platform's webhook format and signing support. The **Run sample test** button sends one safe and one unsafe synthetic transcript through the normal checker; it does not place a call or contact an external voice service.
 
 The React/TypeScript dashboard includes overview analytics, searchable and filterable
 conversation history, transcript details, violation review, policy versions, audit
@@ -127,6 +127,8 @@ and role-based access are not part of this demo.
   and live system health views.
 - **Phase 9:** Provider-neutral voice-agent connection guide, secret readiness,
   received-provider activity, and indexed provider/call tracking.
+- **Phase 10:** Plain-language connection screen and a dashboard sample test that
+  checks one safe and one policy-violating transcript through the processing pipeline.
 
 ## Run
 
