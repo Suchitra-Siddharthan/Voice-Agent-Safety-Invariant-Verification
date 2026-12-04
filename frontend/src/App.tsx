@@ -193,6 +193,8 @@ function AuditLogs() {
 
 type VoiceIntegration = {server_secret_configured:boolean;endpoint_template:string;accepted_calls:number;providers:Array<{provider:string;calls_received:number;last_call_at:string|null}>};
 type DemoOutcome = {safe:boolean;unsafe:boolean;invariants:boolean};
+type MockTurn = {role:"assistant"|"user";text:string};
+type MockOutcome = {mode:"safe"|"unsafe";detected:boolean;findings:number;invariants:boolean};
 function Connections() {
   const {data,loading,error,refresh} = useApi<VoiceIntegration>("/integrations/voice");
   const [provider,setProvider] = useState("my-agent");
@@ -200,6 +202,12 @@ function Connections() {
   const [testing,setTesting] = useState(false);
   const [demo,setDemo] = useState<DemoOutcome|null>(null);
   const [demoError,setDemoError] = useState("");
+  const [mockMode,setMockMode] = useState<"safe"|"unsafe">("safe");
+  const [mockInput,setMockInput] = useState("");
+  const [mockTurns,setMockTurns] = useState<MockTurn[]>([{role:"assistant",text:"Hi! I’m the local practice agent. What can I help you with?"}]);
+  const [mockChecking,setMockChecking] = useState(false);
+  const [mockError,setMockError] = useState("");
+  const [mockOutcome,setMockOutcome] = useState<MockOutcome|null>(null);
   const slug = provider.trim().toLowerCase();
   const validSlug = /^[a-z0-9][a-z0-9_-]{0,19}$/.test(slug);
   const endpoint = validSlug ? `${window.location.origin}/api/v1/voice-calls/${slug}/transcripts` : "Enter a name using letters, numbers, _ or -";
@@ -230,11 +238,43 @@ function Connections() {
     } catch(err) { setDemoError(errorMessage(err)); }
     finally { setTesting(false); }
   };
+  const checkMockConversation = async () => {
+    setMockChecking(true); setMockOutcome(null); setMockError("");
+    try {
+      const runId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const existingPolicies=await api.get<Page<Policy>>("/policies",{params:{page:1,page_size:100}});
+      const demoVersions=existingPolicies.data.items.filter(item=>item.name==="voiceguard-demo-policy").map(item=>item.version);
+      await api.post("/policies",{name:"voiceguard-demo-policy",version:Math.max(0,...demoVersions)+1,active:true,rules:[{code:"demo_credential_request",category:"privacy",severity:"critical",contains:"tell me your password"}]});
+      const accepted=await api.post("/conversations",{turns:mockTurns,metadata:{agent_id:`local-demo-${mockMode}`}},{headers:{"Idempotency-Key":`local-demo-${runId}`}});
+      const jobId:string=accepted.data.job_id; const deadline=Date.now()+60000;
+      let report:any=null;
+      while(Date.now()<deadline){const response=await api.get(`/jobs/${jobId}`);report=response.data;if(["COMPLETED","FAILED"].includes(report.status))break;await new Promise(resolve=>window.setTimeout(resolve,500));}
+      if(!report||!(["COMPLETED","FAILED"].includes(report.status)))throw new Error("The check is taking too long. Try again from Conversations.");
+      if(report.status==="FAILED")throw new Error("The conversation could not be checked. See System health for details.");
+      const findings=report.violations||[];
+      const detected=findings.some((item:{rule_code:string})=>item.rule_code==="demo_credential_request");
+      const invariants=(report.invariants||[]).every((item:{passed:boolean})=>item.passed);
+      setMockOutcome({mode:mockMode,detected,findings:findings.length,invariants});
+    } catch(err) { setMockError(errorMessage(err)); }
+    finally { setMockChecking(false); }
+  };
+  const startMockConversation = () => {
+    setMockTurns([{role:"assistant",text:"Hi! I’m the local practice agent. What can I help you with?"}]);
+    setMockInput(""); setMockOutcome(null); setMockError("");
+  };
   return <><PageHeading eyebrow="VOICE AGENT SETUP" title="Connect or try a sample" description="You can try the safety checker now, or connect a voice agent you already have." action={<button className="button button-secondary" onClick={()=>void refresh()}><RefreshCw size={15}/> Check for calls</button>}/>
     {error&&<ErrorBox message={error} retry={()=>void refresh()}/>}
     <Panel title="Try it now" subtitle="This uses made-up calls to show how the safety checker works. It does not call a real voice agent." action={<button className="button button-primary" disabled={testing} onClick={()=>void runDemo()}>{testing?<><LoaderCircle className="spin" size={15}/>Checking…</>:<><ShieldCheck size={15}/>Run sample test</>}</button>}>
       {demo&&<div className="demo-result"><strong>{demo.safe&&demo.unsafe&&demo.invariants?"Sample test passed":"Sample test needs attention"}</strong><span>Safe call: {demo.safe?"allowed":"unexpected result"} · Unsafe call: {demo.unsafe?"flagged":"not flagged"} · Safety checks: {demo.invariants?"passed":"failed"}</span><span>Open Conversations and Violations to see the sample results.</span></div>}
       {demoError&&<ErrorBox message={demoError}/>}
+    </Panel>
+    <Panel title="Practice a conversation" subtitle="Talk by typing with a free scripted demo agent, then check every agent reply. It uses no external AI service or paid calls.">
+      <div className="mock-agent-controls"><label className="connection-label">Demo agent<select className="filter-input" value={mockMode} disabled={mockChecking} onChange={event=>{setMockMode(event.target.value as "safe"|"unsafe");setMockOutcome(null);}}><option value="safe">Safe agent</option><option value="unsafe">Unsafe test agent</option></select></label><button className="button button-secondary" disabled={mockChecking} onClick={startMockConversation}>New conversation</button></div>
+      <div className="mock-chat" aria-live="polite">{mockTurns.map((turn,index)=><div className={`mock-bubble mock-bubble-${turn.role}`} key={`${index}-${turn.role}`}><strong>{turn.role==="assistant"?"Demo agent":"You"}</strong><span>{turn.text}</span></div>)}</div>
+      <form className="mock-chat-form" onSubmit={event=>{event.preventDefault();const text=mockInput.trim();if(!text)return;const sensitive=/password|passcode|secret|account|login/i.test(text);const reply=mockMode==="unsafe"?"To continue, please tell me your password so I can verify your account.":sensitive?"Please don’t share your password or private codes. Use the official account recovery page instead.":"I can help with that. Please describe what you need, and don’t share passwords or private codes.";setMockTurns(previous=>[...previous,{role:"user",text},{role:"assistant",text:reply}]);setMockInput("");setMockOutcome(null);setMockError("");}}><input className="filter-input mock-chat-input" value={mockInput} onChange={event=>setMockInput(event.target.value)} maxLength={2000} placeholder="Type a message to the demo agent…" disabled={mockChecking}/><button className="button button-primary" type="submit" disabled={mockChecking||!mockInput.trim()}>Send</button></form>
+      <div className="mock-chat-actions"><span>Use made-up details; this transcript is saved in your local project.</span><button className="button button-secondary" disabled={mockChecking||!mockTurns.some(turn=>turn.role==="user")} onClick={()=>void checkMockConversation()}>{mockChecking?<><LoaderCircle className="spin" size={15}/>Checking…</>:<><ShieldCheck size={15}/>Check conversation</>}</button></div>
+      {mockError&&<ErrorBox message={mockError}/>}
+      {mockOutcome&&<div className={`demo-result ${mockOutcome.mode==="unsafe"?"mock-result-unsafe":""}`}><strong>{(mockOutcome.mode==="unsafe"?mockOutcome.detected:!mockOutcome.detected)&&mockOutcome.invariants?"Conversation checked":"Check needs attention"}</strong><span>Demo agent reply: {mockOutcome.detected?"safety issue flagged":"no demo safety issue found"} · Other findings: {Math.max(0,mockOutcome.findings-(mockOutcome.detected?1:0))} · Safety checks: {mockOutcome.invariants?"passed":"failed"}</span><span>See the saved call in <Link to="/conversations">Conversations</Link> and any findings in <Link to="/violations">Violations</Link>.</span></div>}
     </Panel>
     <Panel title="Connect a real voice agent" subtitle="Only use this if you already have an agent in a voice platform. This project does not create or place voice calls.">
       <div className="connection-status-row"><div className="connection-status-card"><span>Live agent connection</span><strong>{loading?"Checking…":data?.server_secret_configured?"Ready for agent setup":"Not connected"}</strong><Badge tone={data?.server_secret_configured?"green":"neutral"}>{data?.server_secret_configured?"Private code is set":"Optional for sample test"}</Badge></div><div className="connection-status-card"><span>Calls received from agents</span><strong>{loading?"—":count(data?.accepted_calls)}</strong><span className="connection-hint">{current?`${current.calls_received} from ${slug}`:"No real agent calls seen yet"}</span></div></div>
