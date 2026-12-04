@@ -6,7 +6,7 @@ Institution & Roll Identifier: College of Engineering, Guindy, Anna University |
 
 GitHub Repository Link: https://github.com/Suchitra-Siddharthan/Voice-Agent-Safety-Invariant-Verification
 
-Target Commit Hash: a4650d6d72ee0d21e02263b0ed57c9a95475a5b4
+Target Commit Hash: ff5cc2fe370a5fba072d3a82c0c28415fd3ae981
 
 ## 1. Problem Definition
 
@@ -26,7 +26,7 @@ Asynchronous processing adds queue latency but isolates ingestion from analysis 
 
 ## 3. User Interface Design
 
-The React dashboard shows call volume, searchable conversations and transcripts, violations and review actions, policy versions, audit history, and system health. Its connection screen runs a safe/unsafe sample check and explains real-agent setup. FastAPI OpenAPI remains available for API exploration.
+The React dashboard shows call volume, searchable conversations and transcripts, violations and review actions, policy versions, audit history, and system health. Its connection screen runs a safe/unsafe sample check, offers a free scripted safe/unsafe conversation sent through the normal checker on request, and explains real-agent setup. The scripted demo is not a live AI or voice service. FastAPI OpenAPI remains available for API exploration.
 
 ## 4. System Architecture & Technical Approach
 
