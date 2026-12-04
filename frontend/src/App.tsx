@@ -1,8 +1,8 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
 import {
-  Activity, AlertTriangle, ArrowRight, ArrowUpRight, AudioLines,
-  Cable, Check, ChevronDown, CircleHelp, ClipboardCheck, Clock3, Copy, FileSearch, FileText,
+  Activity, AlertTriangle, ArrowRight, AudioLines,
+  Cable, Check, CircleHelp, ClipboardCheck, Clock3, Copy, FileSearch, FileText,
   LayoutDashboard, ListFilter, LoaderCircle, Menu, MessageSquareText, Plus,
   RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal,
   Workflow, X,
@@ -25,18 +25,26 @@ const navItems = [
 
 function App() {
   const [mobileNav, setMobileNav] = useState(false);
+  const {data:system,error:systemError,loading:systemLoading,refresh:refreshSystem} = useApi<MonitoringStatus>("/monitoring/status");
+  useEffect(() => {
+    const timer=window.setInterval(()=>void refreshSystem(),30000);
+    return ()=>window.clearInterval(timer);
+  },[refreshSystem]);
+  const systemReady=system?.database==="healthy"&&system.redis==="healthy"&&system.worker_count>0;
+  const systemLabel=systemLoading&&!system?"Checking system":systemError?"Status unavailable":systemReady?"Pipeline healthy":"Pipeline needs attention";
+  const systemTone=systemReady?"pulse-ok":systemError?"pulse-error":"pulse-warn";
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="brand"><div className="brand-mark"><AudioLines size={21} /></div><div><strong>VoiceGuard</strong><small>SAFETY OPERATIONS</small></div><button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18}/></button></div>
-        <div className="workspace-switch"><span className="workspace-dot"/><span><small>WORKSPACE</small><strong>Campus Challenge</strong></span><ChevronDown size={15}/></div>
+        <div className="workspace-switch"><span><small>PROJECT</small><strong>Campus Challenge</strong></span></div>
         <div className="nav-caption">MONITORING</div>
-        <nav>{navItems.map(({to,label,icon:Icon,end}) => <NavLink key={to} to={to} end={end} onClick={() => setMobileNav(false)} className={({isActive}) => `nav-link ${isActive ? "nav-active" : ""}`}><Icon size={18}/><span>{label}</span>{label === "Violations" && <span className="nav-dot"/>}</NavLink>)}</nav>
-        <div className="sidebar-bottom"><div className="sidebar-status"><span className="pulse"/> Pipeline online</div><span className="sidebar-note">Transcript monitoring · v1.0</span></div>
+        <nav>{navItems.map(({to,label,icon:Icon,end}) => <NavLink key={to} to={to} end={end} onClick={() => setMobileNav(false)} className={({isActive}) => `nav-link ${isActive ? "nav-active" : ""}`}><Icon size={18}/><span>{label}</span>{label === "Violations" && Boolean(system?.open_violations) && <span className="nav-count" aria-label={`${system?.open_violations} findings need review`}>{system!.open_violations>99?"99+":count(system?.open_violations)}</span>}</NavLink>)}</nav>
+        <div className="sidebar-bottom"><div className="sidebar-status"><span className={`pulse ${systemTone}`}/>{systemLabel}</div><span className="sidebar-note">{system?`Database ${system.database} · Redis ${system.redis} · ${count(system.worker_count)} workers`:"Checks update every 30 seconds"}</span></div>
       </aside>
       {mobileNav && <button className="nav-scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation"/>}
       <main className="main-area">
-        <header className="topbar"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb"><span>Workspace</span><span className="crumb-sep">/</span><strong>Safety overview</strong></div><div className="top-actions"><div className="live-pill"><span className="pulse"/> Live data</div><button className="icon-button help-button" aria-label="Help"><CircleHelp size={18}/></button><div className="avatar">SS</div></div></header>
+        <header className="topbar"><button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button><div className="crumb"><span>Workspace</span><span className="crumb-sep">/</span><strong>Safety overview</strong></div><div className="top-actions"><div className="live-pill" title={system?`Database: ${system.database}; Redis: ${system.redis}; workers: ${system.worker_count}`:"Checking database, Redis, and workers"}><span className={`pulse ${systemTone}`}/>{systemLabel}</div><button className="icon-button help-button" aria-label="Help"><CircleHelp size={18}/></button><div className="avatar">SS</div></div></header>
         <div className="page-wrap"><Outlet /></div>
       </main>
     </div>
@@ -75,10 +83,11 @@ function useApi<T>(path:string, params?:Record<string,string|number|boolean|unde
 }
 
 type Overview = {
-  total_conversations:number; processed_conversations:number; processing_jobs:number; total_violations:number;
+  total_conversations:number; processed_conversations:number; processing_jobs:number; total_violations:number; open_violations:number;
   critical_violations:number; failed_jobs:number; average_latency_seconds:number|null;
   compliance_percent:number; success_percent:number; conversation_volume:Array<{date:string;conversations:number}>;
 };
+type MonitoringStatus = {database:string;redis:string;worker_count:number;open_violations:number;outbox_pending:number;checked_at:string};
 type ViolationAnalytics = {by_severity:Array<{name:string;value:number}>;by_category:Array<{name:string;value:number}>};
 
 function Dashboard() {
@@ -87,15 +96,15 @@ function Dashboard() {
   const recent = useApi<Page<ConversationRow>>("/conversations",{page:1,page_size:6});
   const overview = data;
   const stats = [
-    {label:"Conversations",value:count(overview?.total_conversations),caption:`${count(overview?.processed_conversations)} completed · ${count(overview?.processing_jobs)} in progress`,icon:MessageSquareText,color:"teal",trend:"Live volume"},
-    {label:"Policy violations",value:count(overview?.total_violations),caption:`${count(overview?.critical_violations)} critical · ${count(overview?.failed_jobs)} failed jobs`,icon:ShieldAlert,color:"rose",trend:"Review required"},
+    {label:"Conversations",value:count(overview?.total_conversations),caption:`${count(overview?.processed_conversations)} completed · ${count(overview?.processing_jobs)} in progress`,icon:MessageSquareText,color:"teal",trend:"All received calls"},
+    {label:"Policy violations",value:count(overview?.total_violations),caption:`${count(overview?.critical_violations)} critical · ${count(overview?.failed_jobs)} failed jobs`,icon:ShieldAlert,color:"rose",trend:overview?.open_violations?`${count(overview.open_violations)} open for review`:"No open reviews"},
     {label:"Average latency",value:overview?.average_latency_seconds==null?"—":`${overview.average_latency_seconds}s`,caption:`${overview?.success_percent ?? 0}% processing success`,icon:Clock3,color:"blue",trend:"End-to-end"},
     {label:"Safety compliance",value:`${overview?.compliance_percent ?? 0}%`,caption:"Completed calls with no policy findings",icon:ShieldCheck,color:"amber",trend:"Completed calls"},
   ];
   return <>
     <PageHeading eyebrow="MONITORING / OVERVIEW" title="Safety overview" description="A live view of voice-agent conversations, policy outcomes, and processing health." action={<button className="button button-secondary" onClick={() => {void refresh();void analytics.refresh();void recent.refresh();}}><RefreshCw size={15}/> Refresh</button>}/>
     {error && <ErrorBox message={error} retry={() => void refresh()}/>}
-    <div className="stat-grid">{stats.map(({label,value,caption,icon:Icon,color,trend}) => <article className="stat-card" key={label}><div className={`stat-icon icon-${color}`}><Icon size={19}/></div><span className="stat-label">{label}</span><strong className="stat-value">{loading ? "—" : value}</strong><div className="stat-foot"><span>{caption}</span><span className="stat-trend"><ArrowUpRight size={13}/>{trend}</span></div></article>)}</div>
+    <div className="stat-grid">{stats.map(({label,value,caption,icon:Icon,color,trend}) => <article className="stat-card" key={label}><div className={`stat-icon icon-${color}`}><Icon size={19}/></div><span className="stat-label">{label}</span><strong className="stat-value">{loading ? "—" : value}</strong><div className="stat-foot"><span>{caption}</span><span className="stat-trend">{trend}</span></div></article>)}</div>
     <div className="chart-grid">
       <Panel title="Conversation volume" subtitle="Daily intake · last 14 days" action={<Badge tone="blue">14 days</Badge>} className="volume-panel">
         {loading ? <Loading/> : <div className="chart-area"><ResponsiveContainer width="100%" height="100%"><LineChart data={overview?.conversation_volume || []} margin={{top:8,right:12,left:-20,bottom:0}}><CartesianGrid stroke="#25343b" vertical={false}/><XAxis dataKey="date" tickFormatter={(v:string)=>new Date(v).toLocaleDateString([], {month:"short",day:"numeric"})} tick={{fill:"#7f9399",fontSize:11}} axisLine={false} tickLine={false}/><YAxis tick={{fill:"#7f9399",fontSize:11}} axisLine={false} tickLine={false}/><Tooltip contentStyle={{background:"#18252b",border:"1px solid #304148",borderRadius:10,color:"#f3f7f6"}}/><Line type="monotone" dataKey="conversations" stroke="#31c5a3" strokeWidth={2.5} dot={false} activeDot={{r:5,fill:"#31c5a3",stroke:"#10211f",strokeWidth:3}}/></LineChart></ResponsiveContainer></div>}

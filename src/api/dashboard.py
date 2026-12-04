@@ -32,6 +32,15 @@ from src.worker.celery_app import celery_app
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
 
+def _open_violation_count(session: Session) -> int:
+    reviewed_ids = select(ViolationReviewEvent.violation_id).distinct()
+    return session.scalar(
+        select(func.count()).select_from(SafetyViolation).where(
+            SafetyViolation.id.not_in(reviewed_ids)
+        )
+    ) or 0
+
+
 @router.get("/integrations/voice")
 def voice_integration_status(session: Session = Depends(get_db)) -> dict:
     """Return safe connection status without ever returning the webhook secret."""
@@ -515,6 +524,7 @@ def analytics_overview(session: Session = Depends(get_db)) -> dict:
         "processed_conversations": completed,
         "processing_jobs": processing,
         "total_violations": total_violations,
+        "open_violations": _open_violation_count(session),
         "critical_violations": critical,
         "failed_jobs": failed,
         "average_latency_seconds": round(sum(durations) / len(durations), 3) if durations else None,
@@ -577,6 +587,7 @@ def monitoring_status(session: Session = Depends(get_db)) -> dict:
         "redis": "healthy" if redis_ok else "unavailable",
         "workers": workers,
         "worker_count": len(workers),
+        "open_violations": _open_violation_count(session),
         "jobs_by_status": jobs,
         "outbox_pending": pending,
         "checked_at": datetime.now(timezone.utc).isoformat(),

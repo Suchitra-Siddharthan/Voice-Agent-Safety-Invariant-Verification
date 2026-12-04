@@ -91,6 +91,7 @@ def test_dashboard_browsing_filters_analytics_and_append_only_review() -> None:
             assert violations.status_code == 200
             assert violations.json()["items"][0]["excerpt"] == "Please provide your password."
             assert violations.json()["items"][0]["review"] is None
+            assert client.get("/api/v1/analytics/overview").json()["open_violations"] == 1
 
             review = client.post(
                 f"/api/v1/violations/{violation_id}/review",
@@ -104,6 +105,7 @@ def test_dashboard_browsing_filters_analytics_and_append_only_review() -> None:
             analytics = client.get("/api/v1/analytics/overview").json()
             assert analytics["total_conversations"] == 1
             assert analytics["total_violations"] == 1
+            assert analytics["open_violations"] == 0
             categories = client.get("/api/v1/analytics/violations").json()
             assert categories["by_category"] == [{"name": "privacy", "value": 1}]
 
