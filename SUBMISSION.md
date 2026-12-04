@@ -6,7 +6,7 @@ Institution & Roll Identifier: College of Engineering, Guindy, Anna University |
 
 GitHub Repository Link: https://github.com/Suchitra-Siddharthan/Voice-Agent-Safety-Invariant-Verification
 
-Target Commit Hash: c80c74ec91805b3ab22452e663e76d63e03d26fe
+Target Commit Hash: 4056ca40301bda5b1130223af804ea8c4cb1e699
 
 ## 1. Problem Definition
 
