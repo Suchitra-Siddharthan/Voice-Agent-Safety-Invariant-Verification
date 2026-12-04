@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -10,7 +13,7 @@ from src.db.models import (
     OutboxStatus,
     ProcessingJob,
 )
-from src.worker.outbox import dispatch_once
+from src.worker.outbox import _configure_dispatch_isolation, dispatch_once
 
 
 def _factory():
@@ -21,6 +24,30 @@ def _factory():
     )
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def test_mysql_outbox_dispatch_uses_read_committed() -> None:
+    session = Mock()
+    session.get_bind.return_value = SimpleNamespace(
+        dialect=SimpleNamespace(name="mysql")
+    )
+
+    _configure_dispatch_isolation(session)
+
+    session.connection.assert_called_once_with(
+        execution_options={"isolation_level": "READ COMMITTED"}
+    )
+
+
+def test_non_mysql_outbox_dispatch_keeps_default_isolation() -> None:
+    session = Mock()
+    session.get_bind.return_value = SimpleNamespace(
+        dialect=SimpleNamespace(name="sqlite")
+    )
+
+    _configure_dispatch_isolation(session)
+
+    session.connection.assert_not_called()
 
 
 def test_dispatcher_marks_success_and_defers_failed_publish() -> None:

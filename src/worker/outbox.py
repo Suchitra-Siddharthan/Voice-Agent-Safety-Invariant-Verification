@@ -16,6 +16,16 @@ from src.db.models import JobStatus, OutboxEvent, OutboxStatus, ProcessingJob
 logger = logging.getLogger(__name__)
 
 
+def _configure_dispatch_isolation(session) -> None:
+    """Avoid MySQL next-key gap locks blocking concurrent outbox inserts."""
+
+    if session.get_bind().dialect.name == "mysql":
+        # The dispatcher locks a range of PENDING rows with SKIP LOCKED. Under
+        # MySQL's default REPEATABLE READ this can also lock adjacent gaps and
+        # stall API inserts into the same table until the transaction commits.
+        session.connection(execution_options={"isolation_level": "READ COMMITTED"})
+
+
 def dispatch_once(
     session_factory: sessionmaker,
     sender: Callable[[str, dict], None],
@@ -30,6 +40,7 @@ def dispatch_once(
     published = deferred = 0
     now = datetime.now(timezone.utc)
     with session_factory() as session:
+        _configure_dispatch_isolation(session)
         events = session.scalars(
             select(OutboxEvent)
             .where(OutboxEvent.status == OutboxStatus.PENDING, OutboxEvent.available_at <= now)
