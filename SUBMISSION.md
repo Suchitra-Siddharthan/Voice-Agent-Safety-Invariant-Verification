@@ -12,6 +12,8 @@ Target Commit Hash: a4650d6d72ee0d21e02263b0ed57c9a95475a5b4
 
 Continuously inspect AI voice-agent calls for configurable policy violations and processing failures at a stated scale of 100,000 calls per day. This implementation accepts final transcripts; audio capture and speech recognition are outside scope.
 
+The asynchronous API, transactional outbox, and worker architecture is designed for the 100,000-calls/day target (about 1.16 calls/second on average); sustained capacity at that scale has not been verified.
+
 ## 2. Solution Approach with Use Case
 
 1. An operator creates a versioned policy.
